@@ -120,7 +120,7 @@ async function claimFauzec(address) {
 function forwardToTreasury() {
   // One session: sync, measure what we can send, propose, confirm.
   const session = [
-    'sync',
+    'sync run',
     'balance',
     `max_send_value ${TREASURY}`,
     `send_all ${TREASURY}`,
