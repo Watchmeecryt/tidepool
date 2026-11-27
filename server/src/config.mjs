@@ -179,8 +179,8 @@ if (XRD?.treasury) {
 export const BTC_DECIMALS = 8, ZEC_DECIMALS = 8;
 export const BTC_CAP_SATS = BigInt(process.env.BTC_CAP_SATS || 500_000); // 0.005 tBTC cap on any BTC swap leg, payout or refund (enforced at quote time)
 export const BTC_MIN_SATS = BigInt(process.env.BTC_MIN_SATS || 10_000); // 0.0001 tBTC minimum (a sweep and a payout each pay a network fee)
-export const ZEC_CAP_ZAT = BigInt(process.env.ZEC_CAP_ZAT || 50_000_000); // 0.5 TAZ cap
-export const ZEC_MIN_ZAT = BigInt(process.env.ZEC_MIN_ZAT || 200_000); // 0.002 TAZ minimum (ZIP-317 fees are 0.0001 TAZ per transparent action)
+export const ZEC_CAP_ZAT = BigInt(process.env.ZEC_CAP_ZAT || 500_000); // 0.005 TAZ cap
+export const ZEC_MIN_ZAT = BigInt(process.env.ZEC_MIN_ZAT || 300_000); // 0.003 TAZ minimum (ZIP-317 fees are 0.0001 TAZ per transparent action)
 export const BTC_CHAIN = { key: 'btc', blockchain: 'btc', kind: 'btc', name: 'Bitcoin Testnet4', network: 'testnet4', explorer: 'https://mempool.space/testnet4', faucet: 'https://cypherfaucet.com/btc-testnet', confirmations: 1, symbol: 'BTC' };
 export const ZEC_CHAIN = { key: 'zec', blockchain: 'zec', kind: 'zec', name: 'Zcash Testnet', network: 'testnet', explorer: 'https://testnet.zcashexplorer.app', faucet: 'https://faucet.testnet.valargroup.dev/', confirmations: 1, symbol: 'ZEC' };
 // tb1q... (native segwit p2wpkh, testnet/testnet4) and bech32 taproot tb1p...; legacy m/n and 2... addresses are accepted too (base58check).

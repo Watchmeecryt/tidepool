@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as bitcoin from 'bitcoinjs-lib';
 import * as ecc from 'tiny-secp256k1';
-import { isZecAddress, decodeZecAddress, chainOf, ZEC_CHAIN, ZEC_CAP_ZAT } from '../src/config.mjs';
+import { isZecAddress, decodeZecAddress, chainOf, ZEC_CHAIN, ZEC_CAP_ZAT, ZEC_MIN_ZAT } from '../src/config.mjs';
 import * as zec from '../src/zec.mjs';
 
 const fx = JSON.parse(fs.readFileSync(new URL('./fixtures/zec-v5-testnet.json', import.meta.url), 'utf8'));
@@ -80,7 +80,8 @@ test('ZIP-317 fee: 5000 zat per logical action, at least two', () => {
   assert.equal(zec.feeZip317(1, 1), 10_000n);
   assert.equal(zec.feeZip317(1, 2), 10_000n);
   assert.equal(zec.feeZip317(3, 2), 15_000n);
-  assert.ok(ZEC_CAP_ZAT >= 10_000_000n);
+  assert.equal(ZEC_CAP_ZAT, 500_000n);
+  assert.equal(ZEC_MIN_ZAT, 300_000n);
 });
 
 test('the treasury key (when present on this machine) derives the published treasury address', { skip: !zec.relayerConfigured() && !fs.existsSync(new URL('../../.secrets/zec-treasury.key', import.meta.url)) }, () => {
