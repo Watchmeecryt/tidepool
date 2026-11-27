@@ -21,7 +21,7 @@ NEAR Intents has no testnet and none is planned (`HACKATHON.md` Q-007). To test 
 | Test tokens | `contracts/token/` | A minimal NEP-141 token (owner mint, auto storage registration); six NEAR tokens: USDC, USDT, wNEAR, wBTC, ETH, XAUT. |
 | API | `server/` | 1Click v0.1.10 shapes: `/v0/tokens`, `/v0/quote`, `/v0/deposit/submit`, `/v0/status`, `/v0/generate-intent`, `/v0/submit-intent`, orders, auth, account and any-input withdrawals, plus `/v0/faucet` and `/v0/health`. Swap types `EXACT_INPUT`, `EXACT_OUTPUT`, `FLEX_INPUT`, `ANY_INPUT`; `appFees`; `depositMode: MEMO`. |
 | Maker | `server/src/engine.mjs` | A real solver that prices from CoinGecko plus a fixed fee and settles each swap with one `execute_intents` call on the verifier. |
-| Testnet bridges | `server/src/evm.mjs`, `solana.mjs`, `stellar.mjs`, `sui.mjs`, `utxo.mjs`, `btc.mjs`, `xrp.mjs`, `hyperliquid.js`, `contracts/evm/`, `scripts/sui-coins/` | Deposits from and payouts to Ethereum Sepolia, Base Sepolia, Arbitrum Sepolia, BSC Testnet, Aurora Testnet, Solana devnet, Hyperliquid testnet (HyperCore USDC), Bitcoin testnet4, Stellar testnet, Sui testnet and XRP Ledger testnet, bridged into the verifier as `nep141:<chain>-….tp-omft.testnet` tokens. 31 tokens in total, plus Ondo tokenized stocks and RWAs on BSC Testnet with `?ondoTokens=1` (59 with them). Aurora uses the short prefix `nep141:aur-0x….tp-omft.testnet` (NEAR account ids max out at 64 characters). |
+| Testnet bridges | `server/src/evm.mjs`, `solana.mjs`, `stellar.mjs`, `sui.mjs`, `utxo.mjs`, `btc.mjs`, `zec.mjs`, `xrp.mjs`, `hyperliquid.js`, `contracts/evm/`, `scripts/sui-coins/` | Deposits from and payouts to Ethereum Sepolia, Base Sepolia, Arbitrum Sepolia, BSC Testnet, Aurora Testnet, Solana devnet, Hyperliquid testnet (HyperCore USDC), Bitcoin testnet4, Zcash testnet, Stellar testnet, Sui testnet and XRP Ledger testnet, bridged into the verifier as `nep141:<chain>-….tp-omft.testnet` tokens. 32 tokens in total when Zcash is live, plus Ondo tokenized stocks and RWAs on BSC Testnet with `?ondoTokens=1` (60 with them). Aurora uses the short prefix `nep141:aur-0x….tp-omft.testnet` (NEAR account ids max out at 64 characters). |
 | Faucet | `server/src/faucet.mjs` | `POST /v0/faucet` drips test tokens to a NEAR account (wallet or verifier balance) or to an address on the other chains. |
 | Docs | `docs/` | Fumadocs site (Next.js static export served by the server): quickstart, concepts, one guide per bridge, generated API reference, changelog, trust model. Markdown of every page by appending `.md`. |
 | Machine-readable | `site/public/openapi.json`, `server/src/site.mjs` | `/openapi.json`, `/llms.txt`, `/llms-full.txt`, `/AGENTS.md`. |
@@ -41,7 +41,7 @@ flowchart LR
   V <-->|"ft_transfer_call in, ft_withdraw out"| B["Tidepool-run trusted relayers<br/>evm.mjs, solana.mjs, stellar.mjs, sui.mjs, btc.mjs, xrp.mjs, hyperliquid.js"]
   B <--> E["Ethereum, Base, Arbitrum Sepolia, BSC Testnet and Aurora Testnet"]
   B <--> S["Solana devnet"]
-  B <--> O["Bitcoin testnet4, Stellar, Sui, XRP Ledger and Hyperliquid testnets"]
+  B <--> O["Bitcoin testnet4, Zcash, Stellar, Sui, XRP Ledger and Hyperliquid testnets"]
 ```
 
 Swap lifecycle, as the code runs it:
@@ -242,7 +242,7 @@ Tidepool is already used by other builders: a ballpark of about 10 hackathon app
 ## Honest limits
 
 - **Testnet only.** Tokens have no value. Do not send mainnet assets to any address Tidepool shows you.
-- **Custodial relayers for non-NEAR chains.** The Ethereum/Base/Arbitrum Sepolia, BSC Testnet, Solana, Bitcoin, Stellar, Sui, XRP and Hyperliquid routes use Tidepool-held keys, a vault or treasury and a trusted relayer. No proofs, no light clients. Deposit-address keys are derived on the server. Only the NEAR path is trust-minimized, and even there Tidepool deploys the verifier and the token accounts.
+- **Custodial relayers for non-NEAR chains.** The Ethereum/Base/Arbitrum Sepolia, BSC Testnet, Solana, Bitcoin, Zcash, Stellar, Sui, XRP and Hyperliquid routes use Tidepool-held keys, a vault or treasury and a trusted relayer. No proofs, no light clients. Deposit-address keys are derived on the server. Only the NEAR path is trust-minimized, and even there Tidepool deploys the verifier and the token accounts.
 - **Per-chain caps** (a request over the cap answers 400 at quote time): SOL 0.005 per swap, payout or refund; XLM 100; SUI 0.005; BTC 0.005 (minimum 0.0001); XRP 100; native ETH 0.006; Hyperliquid USDC 5 (minimum 2). BTC and XRP payout quotes answer 503 while the treasury is low. Native BTC and XRP are never dripped by the faucet.
 - **One maker** with finite inventory sets every price (CoinGecko plus a fixed fee); large quotes fail with `Not enough maker liquidity`.
 - **Confidentiality is not implemented.** The `confidentiality` request parameter is accepted but ignored: every swap settles publicly. `CONFIDENTIAL_INTENTS` deposit, refund and recipient types answer 400. NEAR's confidential settlement runs on NEAR Private Shard, which is not open to outside builders ([NEAR's update](https://docs.near-intents.org/changelog/entries/2026-10-27-1click-confidential.md)). Rely on `status`, not on a swap hash in `swapDetails.nearTxHashes`.

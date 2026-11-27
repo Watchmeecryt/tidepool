@@ -3,6 +3,12 @@ title: Changelog
 description: What changed in Tidepool and when.
 icon: ClockCounterClockwise
 ---
+## 2026-11-27 · Zcash testnet (native TAZ) is live
+
+- **New chain:** Zcash testnet (`blockchain: "zec"`), native TAZ only, asset id `nep141:zec.tp-omft.testnet` (8 decimals). Deposits use a per-quote transparent `tm…` address (`depositMode: "SIMPLE"`, no memo). Recipients and refunds must be transparent `tm…` or `t2…` addresses; shielded and unified addresses are rejected.
+- **Cap:** 0.005 TAZ per swap, payout or refund; minimum 0.003 TAZ. The Tidepool faucet never drips ZEC — get TAZ from [Fauzec](https://fauzec.com/) (1 TAZ/day, shielded only) or the [Valar faucet](https://faucet.testnet.valargroup.dev/) (0.125 TAZ per IP per day), and deshield to `tm…` if needed.
+- **Docs:** [Zcash testnet bridge](/docs/guides/bridge-zcash-testnet). Tokens, faucet, bridges and llms files updated.
+
 ## 2026-11-12 · Explorer usage totals
 
 - **[/explorer](/explorer)** now shows total wallets, live quotes and dry quotes. `GET /v0/explorer/stats` returns them as `wallets`, `liveQuotes` and `dryQuotes` (our own wallets excluded). `/openapi.json` and llms files updated.

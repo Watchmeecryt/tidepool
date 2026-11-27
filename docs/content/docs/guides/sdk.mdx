@@ -42,7 +42,7 @@ console.log(status.status); // PENDING_DEPOSIT → PROCESSING → SUCCESS | REFU
 
 ## Cross-chain quotes (bridged testnets)
 
-The same calls work for the [test bridges](/docs/guides/bridges) (Base, Arbitrum and Ethereum Sepolia, Solana devnet, Stellar testnet, Sui testnet, Bitcoin testnet4, XRP Ledger testnet). Pick a bridged asset from `getTokens()` by `blockchain` and use that chain's address format for the origin or destination side. This example uses an EVM chain:
+The same calls work for the [test bridges](/docs/guides/bridges) (Base, Arbitrum and Ethereum Sepolia, Solana devnet, Stellar testnet, Sui testnet, Bitcoin testnet4, Zcash testnet, XRP Ledger testnet). Pick a bridged asset from `getTokens()` by `blockchain` and use that chain's address format for the origin or destination side. This example uses an EVM chain:
 
 ```ts
 const usdcBase = tokens.find(t => t.blockchain === 'base' && t.symbol === 'USDC')!;
