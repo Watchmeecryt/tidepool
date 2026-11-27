@@ -40,7 +40,9 @@ function publicOnly(text) {
 function zingo(args, { online = false, input = null, timeout = 300_000 } = {}) {
   if (!fs.existsSync(CLI)) throw new Error(`zingo-cli not found at ${CLI}; set ZINGO_CLI or build zingolib 8.0.0`);
   const flags = ['--chain', 'testnet', '--data-dir', DATA];
-  flags.push(online ? '--online' : '--offline');
+  // --server is required on testnet (zingo-cli 0.5 has no default indexer) and implies online consent.
+  if (online) flags.push('--server', process.env.ZINGO_SERVER || process.env.ZEC_LWD || 'https://testnet.zec.rocks:443');
+  else flags.push('--offline');
   const r = spawnSync(CLI, [...flags, ...args], {
     encoding: 'utf8',
     timeout,
