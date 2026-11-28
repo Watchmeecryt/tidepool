@@ -2,7 +2,7 @@
 // Daily TAZ refill for the Tidepool Zcash testnet treasury (transparent tm…).
 // Claims public faucets, then forwards shielded funds to the treasury.
 //
-//   node scripts/zec-faucet-refill.mjs
+//   node scripts/zec-faucet-refill.js
 //
 // Env (optional): ZINGO_CLI (path to zingo-cli; nym-proxy must sit beside it),
 // ZEC_FAUCET_DIR (wallet data dir; default <repo>/.secrets/zec-faucet-wallet).

@@ -45,6 +45,8 @@ Any swap with a ZEC leg is rejected at **quote time** with a `400` if the ZEC am
 - [Fauzec](https://fauzec.com/): 1 TAZ per address every 24 hours. Pays **shielded addresses only** (`utest1…` or `ztestsapling…`). The website form has a Cloudflare Turnstile check; the claim API (`POST https://fauzec.com/api/v1/claim` with `{"network":"testnet","address":"utest1…"}`) does not. To use the TAZ on Tidepool, send it onward to a transparent `tm…` address (deshield) before depositing.
 - [Valar faucet](https://faucet.testnet.valargroup.dev/): 0.125 TAZ per IP every 24 hours. The form accepts unified, Sapling and transparent (`tm…`) addresses (`POST /api/claim` with `{"address":"…"}`). If a transparent payout fails, claim to a shielded address and deshield to `tm…`.
 
+Operators can refill the existing transparent treasury with `node scripts/zec-faucet-refill.js` (claims those faucets, then forwards shielded TAZ to `tm…`; the seed stays in `.secrets` and is never printed).
+
 ## 2. ZEC → NEAR
 
 ```ts
