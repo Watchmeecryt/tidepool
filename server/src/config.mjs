@@ -182,7 +182,7 @@ export const BTC_MIN_SATS = BigInt(process.env.BTC_MIN_SATS || 10_000); // 0.000
 export const ZEC_CAP_ZAT = BigInt(process.env.ZEC_CAP_ZAT || 500_000); // 0.005 TAZ cap
 export const ZEC_MIN_ZAT = BigInt(process.env.ZEC_MIN_ZAT || 300_000); // 0.003 TAZ minimum (ZIP-317 fees are 0.0001 TAZ per transparent action)
 export const BTC_CHAIN = { key: 'btc', blockchain: 'btc', kind: 'btc', name: 'Bitcoin Testnet4', network: 'testnet4', explorer: 'https://mempool.space/testnet4', faucet: 'https://cypherfaucet.com/btc-testnet', confirmations: 1, symbol: 'BTC' };
-export const ZEC_CHAIN = { key: 'zec', blockchain: 'zec', kind: 'zec', name: 'Zcash Testnet', network: 'testnet', explorer: 'https://testnet.zcashexplorer.app', faucet: 'https://faucet.testnet.valargroup.dev/', confirmations: 1, symbol: 'ZEC' };
+export const ZEC_CHAIN = { key: 'zec', blockchain: 'zec', kind: 'zec', name: 'Zcash Testnet', network: 'testnet', explorer: 'https://blockexplorer.one/zcash/testnet', faucet: 'https://faucet.testnet.valargroup.dev/', confirmations: 1, symbol: 'ZEC' };
 // tb1q... (native segwit p2wpkh, testnet/testnet4) and bech32 taproot tb1p...; legacy m/n and 2... addresses are accepted too (base58check).
 export const isBtcAddress = (s) => {
   if (typeof s !== 'string' || s.length < 26 || s.length > 90) return false;

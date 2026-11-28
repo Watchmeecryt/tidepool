@@ -98,7 +98,7 @@ export function depositKeypair(master, id) {
   return keyOf(h);
 }
 export const depositAddressFor = (master, id) => depositKeypair(master, id).address;
-export const txUrl = (txid) => `${ZEC_CHAIN.explorer}/transactions/${txid}`;
+export const txUrl = (txid) => `${ZEC_CHAIN.explorer}/tx/${txid}`;
 export const addrUrl = (a) => `${ZEC_CHAIN.explorer}/address/${a}`;
 
 // ---------- JSON-RPC (Zebra via Tatum; ZEC_RPC_URLS = comma separated overrides, may contain keys) and lightwalletd gRPC ----------
