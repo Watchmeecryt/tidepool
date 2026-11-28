@@ -78,3 +78,27 @@ test('native ETH deposit addresses are derived EOAs (not CREATE2 vault addresses
   const eth = EVM_CHAINS.find((x) => x.key === 'eth' && x.vault);
   if (eth) assert.notEqual(a.toLowerCase(), evm.depositAddressFor('eth', 'corr-1').toLowerCase());
 });
+
+test('native sweep gas budget covers L1 data fees, not just gasLimit*maxFee', () => {
+  const { nativeSweepGasBudget, NATIVE_SWEEP_GAS_FLOOR_WEI, NATIVE_SWEEP_GAS_LIMIT } = evm;
+  const maxFee = 11_000_000n; // ~0.011 gwei, typical Base Sepolia
+  const l2Only = NATIVE_SWEEP_GAS_LIMIT * maxFee * 15n / 10n;
+  // The bug: a 0.006 ETH deposit was topped up by only this L2 figure (~0.00000035 ETH), short of the L1 data fee.
+  assert.ok(l2Only < NATIVE_SWEEP_GAS_FLOOR_WEI);
+  assert.equal(nativeSweepGasBudget(maxFee), NATIVE_SWEEP_GAS_FLOOR_WEI);
+  assert.equal(nativeSweepGasBudget(maxFee, { l1Fee: 1_000_000_000_000n }), NATIVE_SWEEP_GAS_FLOOR_WEI, 'small L1 fee still uses the floor');
+  const fatL1 = 200_000_000_000_000n; // 0.0002 ETH
+  assert.equal(nativeSweepGasBudget(maxFee, { l1Fee: fatL1 }), l2Only + fatL1 * 2n);
+  assert.ok(nativeSweepGasBudget(maxFee) + 6_000_000_000_000_000n > 6_000_000_000_000_000n, 'cap-size deposit plus budget exceeds the cap (needs a top-up)');
+});
+
+test('a persisted sweep that fails with insufficient funds is re-signed when the nonce is still free', () => {
+  const { sweepTxNeedsResign } = evm;
+  const rec = { hash: '0xabc', nonce: 0, at: Date.now() - 1_000 };
+  assert.equal(sweepTxNeedsResign(rec, { broadcastErr: new Error('insufficient funds for intrinsic transaction cost'), pendingTx: null, latestNonce: 0 }), true);
+  assert.equal(sweepTxNeedsResign(rec, { broadcastErr: new Error('already known'), pendingTx: { hash: rec.hash }, latestNonce: 0 }), false, 'do not drop a tx still in the mempool');
+  assert.equal(sweepTxNeedsResign({ hash: '0xabc', nonce: 0, at: Date.now() - 180_000 }, { pendingTx: null, latestNonce: 0 }), true, 'not in the mempool after 2 min: re-sign even if nonce is unused');
+  assert.equal(sweepTxNeedsResign({ hash: '0xabc', nonce: 0, at: Date.now() - 180_000 }, { pendingTx: { hash: '0xabc' }, latestNonce: 0 }), false);
+  assert.equal(sweepTxNeedsResign({ hash: '0xabc', nonce: 0, at: Date.now() - 180_000 }, { pendingTx: null, latestNonce: 1 }), true, 'nonce already used by another tx: re-sign');
+  assert.equal(sweepTxNeedsResign({}, { broadcastErr: new Error('insufficient funds'), latestNonce: 0 }), false);
+});

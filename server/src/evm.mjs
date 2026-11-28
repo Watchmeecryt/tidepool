@@ -106,7 +106,42 @@ export async function driveNative(chainKey, rec, to, amount, persist) {
 /**
  * Sweep native ETH from a per-quote deposit EOA into the relayer. Sign-first/idempotent like driveNative.
  * Relayer tops up gas on the deposit address when needed so the full `amount` (snapshotted before top-up) can be transferred.
+ *
+ * gasLimit*maxFee is not enough on OP-Stack / Arbitrum: the node also charges an L1 data fee, so a cap-size deposit
+ * (exactly 0.006 ETH, no spare) was getting a tiny top-up and the sweep then failed with "insufficient funds for
+ * intrinsic transaction cost". The old retry path only re-signed if another tx had consumed the nonce, so the same
+ * unsendable raw tx was rebroadcast forever and the explorer stayed on KNOWN_DEPOSIT_TX / Processing.
  */
+export const NATIVE_SWEEP_GAS_LIMIT = 21_000n;
+export const NATIVE_SWEEP_GAS_FLOOR_WEI = 100_000_000_000_000n; // 0.0001 ETH: covers L1 data fees that execution gas misses
+const OP_GAS_ORACLE = '0x420000000000000000000000000000000000000F';
+
+export function nativeSweepGasBudget(maxFeePerGas, { l1Fee = 0n, gasLimit = NATIVE_SWEEP_GAS_LIMIT } = {}) {
+  const exec = gasLimit * BigInt(maxFeePerGas) * 15n / 10n; // 50% L2 headroom
+  const need = exec + BigInt(l1Fee) * 2n; // 2× L1 fee so a spike between estimate and send still fits
+  return need > NATIVE_SWEEP_GAS_FLOOR_WEI ? need : NATIVE_SWEEP_GAS_FLOOR_WEI;
+}
+
+/** Persisted sweep is unsendable and the deposit nonce is still free: safe to drop and re-sign. */
+export function sweepTxNeedsResign(rec, { broadcastErr, pendingTx, latestNonce, now = Date.now() } = {}) {
+  if (!rec?.hash) return false;
+  const unused = latestNonce == null || latestNonce <= rec.nonce;
+  if (broadcastErr && /insufficient funds/i.test(String(broadcastErr.message || broadcastErr)) && unused) return true;
+  return now - rec.at > 120_000 && !pendingTx; // not in the mempool after 2 min: dropped or invalid, re-sign (same nonce if still free)
+}
+
+async function nativeSweepL1Fee(chainKey, txLike) {
+  try {
+    const p = provider(chainKey);
+    if ((await p.getCode(OP_GAS_ORACLE)) === '0x') return 0n;
+    const raw = ethers.Transaction.from(txLike).unsignedSerialized;
+    const oracle = new ethers.Contract(OP_GAS_ORACLE, ['function getL1Fee(bytes) view returns (uint256)'], p);
+    return BigInt(await oracle.getL1Fee(raw));
+  } catch { return 0n; }
+}
+
+function dropSweepTx(rec, persist) { for (const k of ['raw', 'hash', 'nonce', 'at']) delete rec[k]; persist(); }
+
 export async function driveNativeSweep(chainKey, master, correlationId, rec, amount, persist) {
   return exclusive(rec, async () => {
     const p = provider(chainKey), amt = BigInt(amount);
@@ -116,15 +151,21 @@ export async function driveNativeSweep(chainKey, master, correlationId, rec, amo
     if (rec.hash) {
       const rc = await p.getTransactionReceipt(rec.hash);
       if (rc) { if (rc.status === 1) return 'confirmed'; throw new Error(`native ETH sweep reverted on ${chainOf(chainKey).name} (${rec.hash}); needs operator attention`); }
-      try { await p.broadcastTransaction(rec.raw); } catch (e) { if (!ALREADY_KNOWN.test(String(e.message))) console.error('evm native sweep rebroadcast:', String(e.message).slice(0, 120)); }
-      if (Date.now() - rec.at > 120_000 && !(await p.getTransaction(rec.hash)) && (await p.getTransactionCount(dep.address, 'latest')) > rec.nonce && !(await p.getTransactionReceipt(rec.hash))) {
-        for (const k of ['raw', 'hash', 'nonce', 'at']) delete rec[k]; persist();
-      } else return (await p.waitForTransaction(rec.hash, 1, 20_000).catch(() => null))?.status === 1 ? 'confirmed' : 'pending';
+      let broadcastErr;
+      try { await p.broadcastTransaction(rec.raw); } catch (e) { if (!ALREADY_KNOWN.test(String(e.message))) { console.error('evm native sweep rebroadcast:', String(e.message).slice(0, 120)); broadcastErr = e; } }
+      const mined = await p.getTransactionReceipt(rec.hash);
+      if (mined) { if (mined.status === 1) return 'confirmed'; throw new Error(`native ETH sweep reverted on ${chainOf(chainKey).name} (${rec.hash}); needs operator attention`); }
+      const pendingTx = await p.getTransaction(rec.hash);
+      const latestNonce = await p.getTransactionCount(dep.address, 'latest');
+      if (sweepTxNeedsResign(rec, { broadcastErr, pendingTx, latestNonce })) dropSweepTx(rec, persist);
+      else return (await p.waitForTransaction(rec.hash, 1, 20_000).catch(() => null))?.status === 1 ? 'confirmed' : 'pending';
     }
     const fee = await p.getFeeData();
-    const gasLimit = 21_000n;
+    const gasLimit = NATIVE_SWEEP_GAS_LIMIT;
     const maxFee = fee.maxFeePerGas ?? fee.gasPrice ?? 1_000_000_000n;
-    const gasCost = gasLimit * maxFee * 15n / 10n; // 50% headroom so the transfer lands
+    const maxPrio = fee.maxPriorityFeePerGas ?? 1_000_000n;
+    const l1Fee = await nativeSweepL1Fee(chainKey, { type: 2, chainId: chainOf(chainKey).chainId, to, value: amt, gasLimit, maxFeePerGas: maxFee, maxPriorityFeePerGas: maxPrio, nonce: 0, data: '0x' });
+    const gasCost = nativeSweepGasBudget(maxFee, { l1Fee, gasLimit });
     const bal = await p.getBalance(dep.address);
     if (bal < amt + gasCost) {
       const need = amt + gasCost - bal;
@@ -135,7 +176,8 @@ export async function driveNativeSweep(chainKey, master, correlationId, rec, amo
     }
     await withSigner(`evm-dep:${dep.address.toLowerCase()}`, async () => {
       const nonce = await p.getTransactionCount(dep.address, 'pending');
-      const raw = await dep.signTransaction(await dep.populateTransaction({ to, value: amt, nonce, gasLimit }));
+      // Pin fee fields so populateTransaction cannot pick a higher maxFee than we topped up for.
+      const raw = await dep.signTransaction(await dep.populateTransaction({ type: 2, to, value: amt, nonce, gasLimit, maxFeePerGas: maxFee, maxPriorityFeePerGas: maxPrio }));
       Object.assign(rec, { raw, hash: ethers.keccak256(raw), nonce, at: Date.now() }); persist();
       try { await p.broadcastTransaction(raw); } catch (e) { if (!ALREADY_KNOWN.test(String(e.message))) console.error('evm native sweep broadcast:', String(e.message).slice(0, 120)); }
     });
