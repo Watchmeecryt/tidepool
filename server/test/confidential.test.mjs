@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { db } from '../src/store.mjs';
 import { TOKENS } from '../src/config.mjs';
-import { statusOf, quote } from '../src/engine.mjs';
+import { statusOf, quote, keyOf } from '../src/engine.mjs';
 import { explorerSwaps } from '../src/explorer.js';
 import { viewKeyHash } from '../src/confidential.mjs';
 
@@ -48,4 +48,10 @@ test('confidentiality is validated', async () => {
   await assert.rejects(quote({ ...base, confidentiality: 'secret' }), /confidentiality must be one of/);
   await assert.rejects(quote({ ...base, swapType: 'ANY_INPUT', confidentiality: 'basic' }), /not ANY_INPUT/);
   await assert.rejects(quote({ ...base, depositMode: 'MEMO', confidentiality: 'advanced' }), /depositMode SIMPLE/);
+});
+
+test('EVM swap keys are lowercased, so confidential release must use the checksummed quote address', () => {
+  const checksummed = '0x63645B8157Ca6779B184d32Edfe79f7DaCe084Ac';
+  assert.equal(keyOf(checksummed), checksummed.toLowerCase());
+  assert.notEqual(keyOf(checksummed), checksummed);
 });

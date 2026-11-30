@@ -1101,7 +1101,11 @@ async function confTick(addr, s) {
   if (c.stage === 'shielded') {
     if (Date.now() < (c.payAfter || 0)) return;
     if (!c.authorized) {
-      const r = await conf.releasePayout({ ticket: c.ticket, depositAddress: addr, deposited: s.deposited, amountOut: c.out, shieldTx: c.shieldTx || 'recovered' });
+      // The enclave compares deposit addresses as exact strings. EVM quotes store the
+      // EIP-55 checksummed address in quote.depositAddress, but tick() keys (and `addr`)
+      // are lowercased via keyOf — passing `addr` makes release fail with
+      // "deposit does not belong to this sealed route". Always use the sealed address.
+      const r = await conf.releasePayout({ ticket: c.ticket, depositAddress: s.quoteResponse.quote.depositAddress || addr, deposited: s.deposited, amountOut: c.out, shieldTx: c.shieldTx || 'recovered' });
       const pay = r.payout;
       if (pay.correlationId !== s.quoteResponse.correlationId || pay.recipient !== req.recipient || pay.recipientType !== req.recipientType || pay.destinationAsset !== req.destinationAsset || pay.amountOut !== c.out) throw new Error('enclave payout authorization does not match the sealed route');
       Object.assign(c, { authorized: true, releaseTx: r.txHash, authorization: r.authorization });

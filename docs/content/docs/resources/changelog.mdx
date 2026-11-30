@@ -5,9 +5,11 @@ icon: ClockCounterClockwise
 ---
 ## 2026-11-30 · Confidential swaps via an OutLayer TEE enclave
 
-- **`confidentiality: "basic" | "advanced"`** on `POST /v0/quote` now runs a confidential swap: the deposit -> payout route is sealed inside Tidepool's OutLayer TEE enclave (Intel TDX, project `morrowseal-ops.testnet/tidepool-confidential` on `outlayer.testnet`, called on chain with `request_execution`, testnet NEAR only). The deposit is shielded into the shared treasury, the enclave authorizes the payout, and the treasury pays the recipient in a separate transaction. No public swap hash links the two. `basic` and `advanced` run the same flow for now.
+- **`confidentiality: "basic" | "advanced"`** on `POST /v0/quote` now runs a confidential swap: the deposit -> payout route is sealed inside Tidepool's OutLayer TEE enclave (Intel TDX, project `tidepool-sandbox.testnet/tidepool-confidential` on `outlayer.testnet`, called on chain with `request_execution`, testnet NEAR only). The deposit is shielded into the shared treasury, the enclave authorizes the payout, and the treasury pays the recipient in a separate transaction. No public swap hash links the two. `basic` and `advanced` run the same flow for now.
 - **Status and explorer:** confidential swaps are redacted (`recipient`/`refundTo` show `sealed`, no payout tx) unless you pass `viewKey` from the quote; `/explorer` shows them without deposit address, parties, amounts or swap txs. New `GET /v0/confidential` returns the enclave's project, wasm hash and keys.
 - **Docs:** [Confidential swaps](/docs/guides/confidential-swaps). Compatibility, roadmap, trust model, `/openapi.json`, llms files, AGENTS.md and the [app](https://app.usetidepool.tech) (Confidential toggle) updated.
+- **Fix:** confidential TEE `release` now uses the EIP-55 checksummed `quote.depositAddress` that was sealed into the ticket, not the lowercased EVM db/tick key. A case mismatch had left Aurora (and other EVM) confidential payouts stuck in Processing with `deposit does not belong to this sealed route`. The enclave also compares 0x addresses case-insensitively.
+- **Enclave account:** the OutLayer project now lives on Tidepool's own NEAR testnet account, `tidepool-sandbox.testnet/tidepool-confidential` (wasm sha256 `e0270ced366d7f54d9e9f81cab7394e376b274edfbd686f44eef1df5ec460bed`). Check `GET /v0/confidential`.
 
 ## 2026-11-27 · Zcash testnet (native TAZ) is live
 

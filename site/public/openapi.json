@@ -1799,7 +1799,7 @@
                     },
                     "enclaveProject": {
                       "type": "string",
-                      "example": "morrowseal-ops.testnet/tidepool-confidential"
+                      "example": "tidepool-sandbox.testnet/tidepool-confidential"
                     },
                     "enclaveWasmSha256": {
                       "type": "string"

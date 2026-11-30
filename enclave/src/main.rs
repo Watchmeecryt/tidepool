@@ -89,6 +89,13 @@ fn open(hexct: &str) -> Result<Vec<u8>, String> {
 fn seal_to(pk: &[u8], plain: &[u8]) -> Result<String, String> { ecies::encrypt(pk, plain).map(hex::encode).map_err(|e| format!("seal: {e:?}")) }
 fn sha(hexct: &str) -> String { hex::encode(Sha256::digest(hexct.as_bytes())) }
 fn amt(s: &str, what: &str) -> Result<u128, String> { s.parse::<u128>().map_err(|_| format!("{what}: not an integer")) }
+/// Exact match, or case-insensitive compare for EIP-55 vs lowercase 0x EVM addresses.
+fn addrs_match(a: &str, b: &str) -> bool {
+    if a == b { return true; }
+    let a = a.trim();
+    let b = b.trim();
+    a.len() == 42 && b.len() == 42 && a.starts_with("0x") && b.starts_with("0x") && a.eq_ignore_ascii_case(b)
+}
 
 fn check_route(r: &Route) -> Result<(), String> {
     if r.v != 1 { return Err("route version".into()); }
@@ -125,7 +132,7 @@ fn run(input: Input) -> Result<Value, String> {
             let r: Route = serde_json::from_slice(&open(ticket)?).map_err(|e| format!("ticket json: {e}"))?;
             check_route(&r)?;
             let d: Deposit = serde_json::from_slice(&open(input.deposit_ct.as_deref().ok_or("deposit_ct")?)?).map_err(|e| format!("deposit json: {e}"))?;
-            if d.deposit_address != r.deposit_address { return Err("deposit does not belong to this sealed route".into()); }
+            if !addrs_match(&d.deposit_address, &r.deposit_address) { return Err("deposit does not belong to this sealed route".into()); }
             if d.shield_tx.is_empty() { return Err("no shield tx".into()); }
             if amt(&d.deposited, "deposited")? < amt(&r.min_amount_in, "minAmountIn")? { return Err("deposit below minAmountIn".into()); }
             let out = amt(&d.amount_out, "amountOut")?;

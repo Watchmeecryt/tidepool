@@ -15,12 +15,12 @@ import { withSigner } from './signer-lock.mjs';
 
 export const CONFIDENTIALITY = ['public', 'basic', 'advanced'];
 export const OUTLAYER = process.env.OUTLAYER_CONTRACT || 'outlayer.testnet';
-export const ENCLAVE_PROJECT = process.env.CONFIDENTIAL_OUTLAYER_PROJECT || 'morrowseal-ops.testnet/tidepool-confidential';
-export const ENCLAVE_WASM_SHA256 = process.env.CONFIDENTIAL_ENCLAVE_SHA256 || 'd6372727f102a38fdcc1c8256f249bdd7a7166fc91debb45263ede06349b9d83';
-export const ENCLAVE_WASM_URL = `https://test.fastfs.io/morrowseal-ops.testnet/outlayer.testnet/${ENCLAVE_WASM_SHA256}.wasm`;
+export const ENCLAVE_PROJECT = process.env.CONFIDENTIAL_OUTLAYER_PROJECT || 'tidepool-sandbox.testnet/tidepool-confidential';
+export const ENCLAVE_WASM_SHA256 = process.env.CONFIDENTIAL_ENCLAVE_SHA256 || 'e0270ced366d7f54d9e9f81cab7394e376b274edfbd686f44eef1df5ec460bed';
+export const ENCLAVE_WASM_URL = process.env.CONFIDENTIAL_ENCLAVE_WASM_URL || `https://test.fastfs.io/${ENCLAVE_PROJECT.split('/')[0]}/outlayer.testnet/${ENCLAVE_WASM_SHA256}.wasm`;
 // From the enclave's `pubkey` action (derived inside the TEE from PROTECTED_TP_CONF_MASTER).
-export const ENCLAVE_PUBKEY = process.env.CONFIDENTIAL_ENCLAVE_PUBKEY || '029b96cd9066ca9296807c8acc91104059588e9343a624045c6f991baa399e032b';
-export const ENCLAVE_ATTESTATION_KEY = process.env.CONFIDENTIAL_ENCLAVE_ATTESTATION_KEY || 'f44cb0f2a689b031f43ae3d564060bb730fc92b1cd87d347e23dac03e8bf10ee';
+export const ENCLAVE_PUBKEY = process.env.CONFIDENTIAL_ENCLAVE_PUBKEY || '03acf45700291eeb50ce82c1a72596807c984654fdca6f684beb57ca9e04a1b0d7';
+export const ENCLAVE_ATTESTATION_KEY = process.env.CONFIDENTIAL_ENCLAVE_ATTESTATION_KEY || 'bb77b42dde8822a931b809b204d166917e0e713ffbe8899ce00cefda9baa396f';
 const CALLER = process.env.CONFIDENTIAL_CALLER || ROOT;
 const SECRETS_OWNER = ENCLAVE_PROJECT.split('/')[0];
 const DEPOSIT = BigInt(process.env.TEE_DEPOSIT || '20000000000000000000000'); // 0.02 testnet NEAR, unused part refunded
@@ -77,6 +77,8 @@ export async function sealRoute(route) {
 
 // After the shield transfer: the TEE checks the deposit against the sealed route and authorizes the
 // treasury payout. The payout instruction is sealed to our settlement key; we verify the authorization.
+// depositAddress must be the exact string sealed into the ticket (for EVM: the EIP-55
+// checksummed quote.depositAddress, not the lowercased db/tick key).
 export async function releasePayout({ ticket, depositAddress, deposited, amountOut, shieldTx }) {
   const r = await enclave({ action: 'release', ticket, deposit_ct: sealToEnclave({ depositAddress, deposited: String(deposited), amountOut: String(amountOut), shieldTx }) });
   if (!verifyAttestation('release', sha(r.payout_ct), r.authorization)) throw new Error('enclave payout authorization did not verify');

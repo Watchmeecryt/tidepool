@@ -85,9 +85,9 @@ The quote response carries:
   "confidentiality": "basic",
   "tee": "Intel TDX via OutLayer (testnet)",
   "outlayerContract": "outlayer.testnet",
-  "enclaveProject": "morrowseal-ops.testnet/tidepool-confidential",
-  "enclaveWasmSha256": "d6372727f102a38fdcc1c8256f249bdd7a7166fc91debb45263ede06349b9d83",
-  "attestationKey": "f44cb0f2a689b031f43ae3d564060bb730fc92b1cd87d347e23dac03e8bf10ee",
+  "enclaveProject": "tidepool-sandbox.testnet/tidepool-confidential",
+  "enclaveWasmSha256": "e0270ced366d7f54d9e9f81cab7394e376b274edfbd686f44eef1df5ec460bed",
+  "attestationKey": "bb77b42dde8822a931b809b204d166917e0e713ffbe8899ce00cefda9baa396f",
   "commitment": "<sha256 of the sealed ticket>",
   "outlayerTxHash": "<request_execution tx>",
   "outlayerTxUrl": "https://testnet.nearblocks.io/txns/<request_execution tx>",
@@ -98,6 +98,6 @@ The quote response carries:
 ## The enclave
 
 - Source: [`enclave/`](https://github.com/Watchmeecryt/tidepool/tree/main/enclave) in the Tidepool repo, Rust, `wasm32-wasip2`, built with Rust 1.99 (`rust-toolchain.toml`).
-- OutLayer project `morrowseal-ops.testnet/tidepool-confidential` on `outlayer.testnet`; wasm sha256 `d6372727f102a38fdcc1c8256f249bdd7a7166fc91debb45263ede06349b9d83` (also in `GET /v0/confidential` and in every `execution_requested` log).
+- OutLayer project `tidepool-sandbox.testnet/tidepool-confidential` on `outlayer.testnet`; wasm sha256 `e0270ced366d7f54d9e9f81cab7394e376b274edfbd686f44eef1df5ec460bed` (also in `GET /v0/confidential` and in every `execution_requested` log).
 - Keys: `HKDF(PROTECTED_TP_CONF_MASTER)`. The master secret was generated inside the OutLayer keystore TEE (`outlayer secrets set --generate PROTECTED_TP_CONF_MASTER:hex32`), is readable only by this project for whitelisted callers, and is never shown to anyone.
 - Actions: `pubkey`, `seal`, `release`. A rebuild changes the wasm hash; check `/v0/confidential`.
