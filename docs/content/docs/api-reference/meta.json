@@ -22,6 +22,7 @@
     "tidepool-demo-run",
     "tidepool-demo-info",
     "tidepool-explorer-swaps",
-    "tidepool-explorer-stats"
+    "tidepool-explorer-stats",
+    "tidepool-confidential-info"
   ]
 }

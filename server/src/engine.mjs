@@ -17,6 +17,7 @@ import * as btc from './btc.mjs';
 import * as zec from './zec.mjs';
 import { prices } from './prices.mjs';
 import { db, save } from './store.mjs';
+import * as conf from './confidential.mjs';
 
 const MASTER = process.env.DEPOSIT_MASTER_SEED;
 const byAsset = Object.fromEntries([...TOKENS, ...ONDO_TOKENS].map(t => [t.assetId, t]));
@@ -105,8 +106,8 @@ function assetError(field, id, req) {
 const isMainnetAcct = (v) => typeof v === 'string' && /\.near$/.test(v);
 
 // serialize transactions per signer so nonces never collide
-const locks = {};
-export function withSigner(id, fn) { const p = (locks[id] || Promise.resolve()).then(fn, fn); locks[id] = p.catch(() => {}); return p; }
+import { withSigner } from './signer-lock.mjs';
+export { withSigner };
 
 const ACCOUNT_RE = /^(([a-z\d]+[-_])*[a-z\d]+\.)*([a-z\d]+[-_])*[a-z\d]+$/;
 const isAccount = (s) => typeof s === 'string' && s.length >= 2 && s.length <= 64 && ACCOUNT_RE.test(s);
@@ -299,6 +300,15 @@ export async function quote(req, { authed, maxDeadlineMs = 24 * 3600_000 } = {})
   const missing = need.filter(k => req[k] === undefined || req[k] === null || req[k] === '');
   if (missing.length) throw new BadRequest(`${missing[0]} is required${missing.length > 1 ? ` (missing: ${missing.join(', ')})` : ''}`, 400, hint('A quote needs all of these fields. Copy exampleRequest and adjust it.', req, { missingFields: missing }));
   const simulate = checkSimulate(req);
+  const confidentiality = req.confidentiality ?? 'public';
+  if (!conf.CONFIDENTIALITY.includes(confidentiality)) throw new BadRequest(`confidentiality must be one of ${conf.CONFIDENTIALITY.join(', ')} (default public)`, 400, hint('Send "confidentiality": "basic" (or "advanced") for a Confidential Intents swap sealed in Tidepool\'s OutLayer TEE, or leave it out for a public swap.', req, { field: 'confidentiality' }));
+  const confidential = confidentiality !== 'public';
+  if (confidential) {
+    if (req.swapType === 'ANY_INPUT') throw new BadRequest('confidentiality basic/advanced supports EXACT_INPUT, EXACT_OUTPUT and FLEX_INPUT (not ANY_INPUT)');
+    if (req.depositMode === 'MEMO') throw new BadRequest('confidentiality basic/advanced uses depositMode SIMPLE (a unique deposit address per quote)');
+    if (Array.isArray(req.appFees) && req.appFees.length) throw new BadRequest('appFees are not supported on confidential swaps yet');
+    if (simulate) throw new BadRequest('simulate cannot be combined with confidentiality basic/advanced');
+  }
   const { simulate: _sim, ...quoteReq } = req; // simulate is Tidepool-only: kept out of the echoed (1Click-shaped) quoteRequest
   const inT = byAsset[req.originAsset], outT = byAsset[req.destinationAsset];
   if (!inT) throw assetError('originAsset', req.originAsset, req);
@@ -360,6 +370,7 @@ export async function quote(req, { authed, maxDeadlineMs = 24 * 3600_000 } = {})
   if (inv < amountOut) throw new BadRequest(`Not enough maker liquidity for ${outT.symbol} (max ~${fromUnits(inv, outT.decimals)})`);
 
   const correlationId = crypto.randomUUID();
+  let confSeal = null;
   const q = {
     amountIn: amountIn.toString(), amountInFormatted: fromUnits(amountIn, inT.decimals), amountInUsd: usd(amountIn, inT, p.prices[inT.assetId]), minAmountIn: minAmountIn.toString(),
     amountOut: amountOut.toString(), amountOutFormatted: fromUnits(amountOut, outT.decimals), amountOutUsd: usd(amountOut, outT, p.prices[outT.assetId]), minAmountOut: minAmountOut.toString(),
@@ -414,14 +425,34 @@ export async function quote(req, { authed, maxDeadlineMs = 24 * 3600_000 } = {})
     Object.assign(q, { depositAddress, deadline: deadline.toISOString(), timeWhenInactive: deadline.toISOString() });
     if (q.depositMemo) { const { depositMemo } = q; delete q.depositMemo; Object.assign(q, { depositAddress, depositMemo }); }
     if (req.swapType === 'ANY_INPUT' && req.depositType === 'INTENTS') q.chainDepositAddresses = [{ blockchain: 'near', address: accountId }];
+    if (confidential) {
+      if (!conf.configured()) throw new BadRequest('Confidential swaps are not configured on this server', 503);
+      // Seal the deposit -> payout route inside the OutLayer TEE (on-chain request_execution; only ciphertext goes on chain).
+      const sealed = await conf.sealRoute({ correlationId, depositAddress: q.depositAddress, originAsset: req.originAsset, destinationAsset: req.destinationAsset, recipient: req.recipient, recipientType: req.recipientType, refundTo: req.refundTo, refundType: req.refundType, minAmountIn: minAmountIn.toString(), amountOut: amountOut.toString(), confidentiality, deadline: q.deadline })
+        .catch(e => { throw new BadRequest(`Could not seal the confidential quote in the OutLayer TEE (${String(e.message).slice(0, 160)}). Try again shortly.`, 503); });
+      confSeal = { ...sealed, viewKey: conf.newViewKey() };
+    }
   }
   const body = { correlationId, timestamp: new Date().toISOString(), quoteRequest: quoteReq, quote: q };
   const quoteResponse = { ...body, signature: signQuote(body) };
   if (!req.dry) {
-    db.swaps[keyOf(q.depositAddress, q.depositMemo)] = { quoteResponse, appFees, depositMemo: q.depositMemo, intentsAccount: deriveDepositKey(MASTER, correlationId).accountId, status: 'PENDING_DEPOSIT', ...(simulate ? { simulate } : {}), updatedAt: new Date().toISOString(), feeBps: fee, priceSource: p.source, txs: [], intentHashes: [], originTxs: [], destTxs: [] };
+    db.swaps[keyOf(q.depositAddress, q.depositMemo)] = { quoteResponse, appFees, depositMemo: q.depositMemo, intentsAccount: deriveDepositKey(MASTER, correlationId).accountId, status: 'PENDING_DEPOSIT', ...(simulate ? { simulate } : {}), ...(confSeal ? { conf: { confidentiality, stage: 'sealed', ticket: confSeal.ticket, commitment: confSeal.commitment, sealTx: confSeal.txHash, viewKeyHash: conf.viewKeyHash(confSeal.viewKey) } } : {}), updatedAt: new Date().toISOString(), feeBps: fee, priceSource: p.source, txs: [], intentHashes: [], originTxs: [], destTxs: [] };
     save();
   }
+  if (confidential) return { ...quoteResponse, confidential: confidentialMeta(confidentiality, confSeal) };
   return simulate ? { ...quoteResponse, tidepool: { simulate } } : quoteResponse;
+}
+// Public confidential metadata: enclave identity + OutLayer txs. Never the deposit <-> payout link.
+function confidentialMeta(confidentiality, c, extra = {}) {
+  const i = conf.info();
+  return {
+    confidential: true, confidentiality, tee: i.tee, outlayerContract: i.outlayerContract, enclaveProject: i.enclaveProject, enclaveWasmSha256: i.enclaveWasmSha256, attestationKey: i.attestationKey,
+    ...(c?.commitment ? { commitment: c.commitment } : {}),
+    ...(c?.txHash || c?.sealTx ? { outlayerTxHash: c.txHash || c.sealTx, outlayerTxUrl: txUrl(c.txHash || c.sealTx) } : {}),
+    ...(c?.viewKey ? { viewKey: c.viewKey, viewKeyNote: 'Keep this. GET /v0/status?depositAddress=...&viewKey=... shows your payout tx; without it status is redacted.' } : {}),
+    ...extra,
+    note: 'Payout comes from the shared Tidepool treasury in a separate transaction; no public swap tx links the deposit to the payout. basic and advanced run the same OutLayer TEE flow today. Testnet approximation of 1Click Confidential Intents.',
+  };
 }
 
 export const keyOf = (a, memo) => (isEvmAddress(a) ? a.toLowerCase() : a) + (memo ? `#${memo}` : '');
@@ -537,7 +568,7 @@ export function swapStats(now = Date.now()) {
   return { total: all.length, success: count('SUCCESS'), refunded: count('REFUNDED'), failed: count('FAILED'), expired, active };
 }
 
-export function statusOf(depositAddress, depositMemo) {
+export function statusOf(depositAddress, depositMemo, viewKey) {
   const s = db.swaps[keyOf(depositAddress, depositMemo)];
   if (!s) { if (!depositMemo && depositAddress && (depositAddress === (MASTER && memoKey().accountId) || (STELLAR_CHAIN.treasury && depositAddress === STELLAR_CHAIN.treasury) || (XRP_CHAIN.treasury && depositAddress === XRP_CHAIN.treasury))) throw new BadRequest('depositMemo is required for this depositAddress (depositMode MEMO)'); return null; }
   // 1Click keeps an unpaid quote at PENDING_DEPOSIT after the deadline (no EXPIRED status). Undo the old FAILED flip if we persisted it.
@@ -564,7 +595,16 @@ export function statusOf(depositAddress, depositMemo) {
   if (isExpiredUnpaid(s) && !tp.note) tp.note = EXPIRED_UNPAID_NOTE;
   if (s.appFeePaid?.length) tp.appFees = s.appFeePaid;
   if (s.withdrawals?.length) tp.anyInputWithdrawals = s.withdrawals.length;
-  return { correlationId: qr.correlationId, quoteResponse: qr, status: s.status, updatedAt: s.updatedAt, swapDetails: d, tidepool: tp };
+  if (!s.conf) return { correlationId: qr.correlationId, quoteResponse: qr, status: s.status, updatedAt: s.updatedAt, swapDetails: d, tidepool: tp };
+  // Confidential: without the viewKey from the quote, hide everything that could link the deposit to the payout.
+  const c = s.conf, outlayerTxs = [c.sealTx, c.releaseTx].filter(Boolean);
+  const meta = confidentialMeta(c.confidentiality, { commitment: c.commitment }, { outlayerTxHashes: outlayerTxs.map(h => ({ hash: h, explorerUrl: txUrl(h) })), stage: c.stage, linked: false });
+  if (viewKey && conf.viewKeyHash(String(viewKey)) === c.viewKeyHash) return { correlationId: qr.correlationId, quoteResponse: qr, status: s.status, updatedAt: s.updatedAt, swapDetails: d, tidepool: tp, confidential: { ...meta, view: 'full (viewKey)' } };
+  const pub = s.txs.filter(t => t.public);
+  const rq = { ...qr.quoteRequest, recipient: 'sealed', refundTo: 'sealed' };
+  const rd = { ...d, intentHashes: [], nearTxHashes: [...pub.map(t => t.hash), ...outlayerTxs.filter(h => !pub.some(t => t.hash === h))], destinationChainTxHashes: [] };
+  delete rd.amountOut; delete rd.amountOutFormatted; delete rd.amountOutUsd; delete rd.slippage;
+  return { correlationId: qr.correlationId, quoteResponse: { ...qr, quoteRequest: rq }, status: s.status, updatedAt: s.updatedAt, swapDetails: rd, tidepool: { explorer: pub.map(t => ({ label: t.label, url: urlOf(s, t.hash) })) }, confidential: { ...meta, view: 'redacted (pass viewKey for the payout tx)' } };
 }
 
 export function submitDeposit({ txHash, depositAddress, nearSenderAccount, memo }) {
@@ -1010,6 +1050,7 @@ async function settle(addr, s, inT, outT, deposited) {
   const excess = deposited - swapIn;
   if (excess > 0n && req.refundType === 'ORIGIN_CHAIN') await ensureStorage(inT.nearContract, inT.chain ? BRIDGE_ACCOUNT : req.refundTo);
   const kp = await depositKey(addr, s);
+  if (s.conf) return confShield(addr, s, inT, outT, kp, swapIn, out, excess, p);
   const af = appFeeSplit(swapIn, s.appFees);
   const tradeIn = swapIn - af.total;
   const userIntents = [
@@ -1030,6 +1071,67 @@ async function settle(addr, s, inT, outT, deposited) {
   s.destTxs.push(r.txHash);
   return settleLanded(s, inT, outT, out, excess, extra);
 }
+// ---- Confidential settlement (OutLayer TEE) ----
+// 1) shield: the per-quote deposit account moves the input into the shared treasury (no recipient in it);
+// 2) the TEE checks the deposit against the sealed route and authorizes the payout (sealed to our key);
+// 3) unshield: the treasury pays the recipient in its own transaction, a few seconds later.
+// No transaction contains both the deposit account and the recipient.
+const CONF_JITTER_MS = () => 4000 + crypto.randomInt(0, 12000);
+async function confShield(addr, s, inT, outT, kp, swapIn, out, excess, p) {
+  const req = s.quoteResponse.quoteRequest, q = s.quoteResponse.quote;
+  const quoted = Number(q.amountOut) * Number(swapIn) / Number(q.amountIn);
+  const extra = { amountIn: swapIn.toString(), amountOut: out.toString(), refunded: excess > 0n ? excess.toString() : undefined, slippage: Math.round((1 - Number(out) / quoted) * 10000) / 10000, prices: { in: p.prices[inT.assetId], out: p.prices[outT.assetId] } };
+  const intents = [{ intent: 'transfer', receiver_id: MAKER, tokens: { [inT.assetId]: swapIn.toString() } }];
+  if (excess > 0n) intents.push(outIntent(req.refundType === 'INTENTS' ? 'INTENTS' : 'NEAR', req.refundTo, inT, excess));
+  const user = signIntents({ signerId: acctOf(addr, s), verifier: VERIFIER, keyPair: kp, intents });
+  const r = await executeTracked(s, [user], user, { kind: 'shield', out: out.toString(), excess: excess.toString(), extra });
+  s.txs.push({ label: 'confidential shield: deposit -> Tidepool treasury (execute_intents)', hash: r.txHash, public: true });
+  s.intentHashes.push(...hashesFrom(r.logs));
+  if (!r.ok) { s.note = 'settlement failed: ' + r.failures.join('; ').slice(0, 300); save(); return refund(addr, s, inT, await intentsBal(acctOf(addr, s), inT.assetId), 'SWAP_FAILED'); }
+  return confShielded(s, inT, out, excess, extra, r.txHash);
+}
+function confShielded(s, inT, out, excess, extra, shieldTx) {
+  const req = s.quoteResponse.quoteRequest;
+  if (excess > 0n && req.refundType === 'ORIGIN_CHAIN') queueRelease(s, 'excess refund', inT, req.refundTo, excess);
+  Object.assign(s.conf, { stage: 'shielded', shieldTx, out: out.toString(), extra, payAfter: Date.now() + CONF_JITTER_MS() });
+  set(s, 'PROCESSING');
+}
+async function confTick(addr, s) {
+  const c = s.conf, req = s.quoteResponse.quoteRequest, outT = byAsset[req.destinationAsset];
+  if (c.stage === 'shielded') {
+    if (Date.now() < (c.payAfter || 0)) return;
+    if (!c.authorized) {
+      const r = await conf.releasePayout({ ticket: c.ticket, depositAddress: addr, deposited: s.deposited, amountOut: c.out, shieldTx: c.shieldTx || 'recovered' });
+      const pay = r.payout;
+      if (pay.correlationId !== s.quoteResponse.correlationId || pay.recipient !== req.recipient || pay.recipientType !== req.recipientType || pay.destinationAsset !== req.destinationAsset || pay.amountOut !== c.out) throw new Error('enclave payout authorization does not match the sealed route');
+      Object.assign(c, { authorized: true, releaseTx: r.txHash, authorization: r.authorization });
+      s.txs.push({ label: 'OutLayer TEE payout authorization (outlayer.testnet request_execution)', hash: r.txHash, public: true });
+      save();
+    }
+    if (req.recipientType === 'DESTINATION_CHAIN') await ensureStorage(outT.nearContract, outT.chain ? BRIDGE_ACCOUNT : req.recipient);
+    const maker = signIntents({ signerId: MAKER, verifier: VERIFIER, keyPair: makerKey(), intents: [outIntent(req.recipientType, req.recipient, outT, BigInt(c.out))] });
+    const r = await executeTracked(s, [maker], maker, { kind: 'unshield' });
+    s.txs.push({ label: 'confidential payout: Tidepool treasury -> recipient (execute_intents)', hash: r.txHash });
+    if (!r.ok) {
+      c.payoutFailures = (c.payoutFailures || 0) + 1;
+      s.note = 'confidential payout failed; retrying';
+      if (c.payoutFailures >= 3) { c.stage = 'stuck'; s.attention = 'confidential payout failed 3 times: ' + r.failures.join('; ').slice(0, 200); }
+      save(); return;
+    }
+    s.destTxs.push(r.txHash);
+    return confUnshieldLanded(s);
+  }
+  if (s.releases?.some(r => !r.done) || s.final) return processReleases(s);
+}
+async function confUnshieldLanded(s) {
+  const c = s.conf, req = s.quoteResponse.quoteRequest, outT = byAsset[req.destinationAsset];
+  c.stage = 'paid';
+  // Release ids are derived from correlationId:tag, so a confidential payout uses a secret tag (no one can derive it from the public status).
+  if (req.recipientType === 'DESTINATION_CHAIN') queueRelease(s, c.tag ||= `confidential-${crypto.randomBytes(12).toString('hex')}`, outT, req.recipient, BigInt(c.out));
+  save();
+  if (s.releases?.length) await processReleases(s).catch(e => { s.note = 'payout pending: ' + String(e.message).slice(0, 200); save(); });
+  finish(s, 'SUCCESS', c.extra);
+}
 async function settleLanded(s, inT, outT, out, excess, extra) {
   const req = s.quoteResponse.quoteRequest;
   if (req.recipientType === 'DESTINATION_CHAIN') queueRelease(s, 'swap', outT, req.recipient, out);
@@ -1044,6 +1146,7 @@ async function tick(addr, s) {
   const deadline = new Date(q.deadline).getTime();
   if (await failIfDepositReverted(s)) return;
   if (s.pendingExec) return recoverExec(addr, s); // an execute_intents threw: find out whether it landed before doing anything else
+  if (s.conf && s.conf.stage !== 'sealed') return confTick(addr, s);
   if (s.releases?.some(r => !r.done) || s.final) return processReleases(s); // settled on NEAR, EVM payout pending
   if (inT.kind === 'stellar' && req.depositType === 'ORIGIN_CHAIN') await bridgeInStellar(addr, s, inT);
   else if (inT.kind === 'xrp' && req.depositType === 'ORIGIN_CHAIN') await bridgeInXrp(addr, s, inT);
@@ -1178,6 +1281,8 @@ async function recoverExec(addr, s) {
   s.note = 'execute_intents landed but the RPC never returned its result (recovered from the verifier nonce)';
   save();
   if (pe.kind === 'settle') return settleLanded(s, inT, outT, BigInt(pe.out), BigInt(pe.excess), pe.extra);
+  if (pe.kind === 'shield') return confShielded(s, inT, BigInt(pe.out), BigInt(pe.excess), pe.extra, null);
+  if (pe.kind === 'unshield') return confUnshieldLanded(s);
   if (pe.kind === 'refund') { if (req.refundType === 'ORIGIN_CHAIN') queueRelease(s, 'refund', inT, req.refundTo, BigInt(pe.amount)); return refundLanded(s, BigInt(pe.amount), pe.reason, pe.status); }
   if (pe.kind === 'any') return anyLanded(s, outT, BigInt(pe.out), BigInt(pe.bal), pe.prices, pe.fees, undefined);
 }

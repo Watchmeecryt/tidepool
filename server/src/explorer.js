@@ -23,6 +23,15 @@ const funded = (s) => s.status !== 'PENDING_DEPOSIT' && !(s.status === 'FAILED' 
 export function publicSwap(key, s) {
   const qr = s.quoteResponse, q = qr.quoteRequest, qq = qr.quote || {}, px = statusPrices(s);
   const [depositAddress, depositMemo] = key.split('#');
+  if (s.conf) { // Confidential (OutLayer TEE): no deposit address, parties, payout amount or swap txs, so nothing links origin to destination.
+    const outlayer = [s.conf.sealTx, s.conf.releaseTx].filter(Boolean);
+    return {
+      depositAddress: null, depositMemo: null, status: s.status, swapType: q.swapType, createdAt: qr.timestamp, updatedAt: s.updatedAt,
+      from: { ...side(q.originAsset, null, null, null), amount: null, amountUsd: null }, to: { ...side(q.destinationAsset, null, null, null), amount: null, amountUsd: null },
+      sender: null, recipient: null, confidential: true, confidentiality: s.conf.confidentiality,
+      txs: outlayer.map((h, i) => ({ label: i ? 'OutLayer TEE payout authorization' : 'OutLayer TEE seal', url: txExplorerUrl(s, h) })),
+    };
+  }
   return {
     depositAddress, depositMemo: depositMemo || null, status: s.status, swapType: q.swapType,
     createdAt: qr.timestamp, updatedAt: s.updatedAt,
@@ -57,7 +66,7 @@ export function explorerStats() {
   return {
     totalSwaps: all.length, success: ok.length, refunded: all.filter(r => r.status === 'REFUNDED').length, failed: all.filter(r => r.status === 'FAILED').length,
     processing: all.filter(r => !['SUCCESS', 'REFUNDED', 'FAILED'].includes(r.status)).length,
-    volumeUsd: vol(ok), swaps24h: all.filter(r => Date.parse(r.createdAt) >= day).length, volume24hUsd: vol(ok.filter(r => Date.parse(r.createdAt) >= day)),
+    volumeUsd: vol(ok), confidentialSwaps: all.filter(r => r.confidential).length, swaps24h: all.filter(r => Date.parse(r.createdAt) >= day).length, volume24hUsd: vol(ok.filter(r => Date.parse(r.createdAt) >= day)),
     uniqueAddresses: new Set(all.flatMap(r => [r.sender, r.recipient]).filter(Boolean)).size,
     ...usageCounts(),
     chains: Object.entries(chains).sort((a, b) => b[1] - a[1]).map(([chain, swaps]) => ({ chain, chainName: chainName(chain), swaps })),

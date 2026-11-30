@@ -3,6 +3,12 @@ title: Changelog
 description: What changed in Tidepool and when.
 icon: ClockCounterClockwise
 ---
+## 2026-11-30 · Confidential swaps via an OutLayer TEE enclave
+
+- **`confidentiality: "basic" | "advanced"`** on `POST /v0/quote` now runs a confidential swap: the deposit -> payout route is sealed inside Tidepool's OutLayer TEE enclave (Intel TDX, project `morrowseal-ops.testnet/tidepool-confidential` on `outlayer.testnet`, called on chain with `request_execution`, testnet NEAR only). The deposit is shielded into the shared treasury, the enclave authorizes the payout, and the treasury pays the recipient in a separate transaction. No public swap hash links the two. `basic` and `advanced` run the same flow for now.
+- **Status and explorer:** confidential swaps are redacted (`recipient`/`refundTo` show `sealed`, no payout tx) unless you pass `viewKey` from the quote; `/explorer` shows them without deposit address, parties, amounts or swap txs. New `GET /v0/confidential` returns the enclave's project, wasm hash and keys.
+- **Docs:** [Confidential swaps](/docs/guides/confidential-swaps). Compatibility, roadmap, trust model, `/openapi.json`, llms files, AGENTS.md and the [app](https://app.usetidepool.tech) (Confidential toggle) updated.
+
 ## 2026-11-27 · Zcash testnet (native TAZ) is live
 
 - **New chain:** Zcash testnet (`blockchain: "zec"`), native TAZ only, asset id `nep141:zec.tp-omft.testnet` (8 decimals). Deposits use a per-quote transparent `tm…` address (`depositMode: "SIMPLE"`, no memo). Recipients and refunds must be transparent `tm…` or `t2…` addresses; shielded and unified addresses are rejected.

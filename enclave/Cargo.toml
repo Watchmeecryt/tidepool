@@ -1,0 +1,26 @@
+[package]
+name = "tidepool-confidential-enclave"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Tidepool Confidential Intents: seals confidential quote routes (deposit -> payout) inside an OutLayer TDX worker and authorizes unlinked treasury payouts."
+
+[[bin]]
+name = "tidepool-confidential-enclave"
+path = "src/main.rs"
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+hkdf = "0.12"
+hex = "0.4"
+ecies = { version = "0.2", default-features = false, features = ["pure", "std"] }
+libsecp256k1 = "0.7"
+ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+strip = true
+codegen-units = 1

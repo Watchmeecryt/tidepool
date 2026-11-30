@@ -274,7 +274,7 @@ The four requests above use the twelve required fields. Tidepool accepts every o
 | `virtualChainRecipient`, `virtualChainRefundRecipient` | no | Accepted and echoed, no effect. |
 | `customRecipientMsg` | no | Accepted and echoed. Experimental on 1Click. |
 | `rebates`, `insured` | no | Accepted and echoed, no effect (no extra insurance fee is charged). |
-| `confidentiality` | no | Accepted and ignored; every swap settles publicly. See [Moving to mainnet 1Click](/docs/guides/mainnet-migration). |
+| `confidentiality` | no | `public` (default), or `basic` / `advanced` for a confidential swap sealed in Tidepool's OutLayer TEE (not with `ANY_INPUT`). See [Confidential swaps](/docs/guides/confidential-swaps). |
 | `simulate` | no | **Tidepool only.** `STUCK` or `FAILED`, to simulate an outage. See [failure cases](/docs/guides/failure-cases#stuck-or-failed-swap-simulated-outage). |
 
 A request with **every** optional field set, accepted by the live API (this one is a dry `EXACT_INPUT` quote; `simulate` is left out because it changes the swap's outcome):

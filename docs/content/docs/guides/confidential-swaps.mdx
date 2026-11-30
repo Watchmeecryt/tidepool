@@ -1,0 +1,103 @@
+---
+title: Confidential swaps
+seoTitle: "Confidential Intents on Testnet (1Click confidentiality basic/advanced)"
+description: Run a 1Click-style confidential swap on testnet with confidentiality basic or advanced. The deposit -> payout route is sealed in Tidepool's OutLayer TEE enclave and no public swap transaction links the deposit to the payout.
+icon: ShieldCheck
+---
+
+Send `"confidentiality": "basic"` (or `"advanced"`) on `POST /v0/quote` and Tidepool settles the swap as a **Confidential Intents** swap: the route from your deposit address to your recipient is sealed inside an [OutLayer](https://outlayer.fastnear.com) TEE enclave (Intel TDX) on NEAR testnet, the deposit goes into the shared Tidepool treasury, and the treasury pays the recipient in a separate transaction. No public swap transaction contains both the deposit and the payout.
+
+<Callout title="Testnet approximation" type="warn">
+This is Tidepool's own OutLayer TEE version of 1Click's confidential mode, for testing integrations. It is **not** the mainnet NEAR Intents private shard (`intents.far`) or NEAR's private solver relay, which are not exposed to outside builders. `basic` and `advanced` currently run the **same** flow, because NEAR's public docs don't yet say how they differ. The request and response shapes stay 1Click-compatible, so the same client code works on mainnet.
+</Callout>
+
+## How it works
+
+<Steps>
+<Step>
+**Quote: seal the route.** `POST /v0/quote` with `confidentiality: "basic"` and `dry: false`. Tidepool ECIES-encrypts the route (deposit address, recipient, refund address, assets, `minAmountIn`, `amountOut`) to the enclave's key and calls `outlayer.testnet.request_execution` (NEAR yield/resume). The enclave opens it, validates it and returns an enclave-only sealed ticket, a commitment and an ed25519 attestation. Only ciphertext goes on chain. The quote response adds a `confidential` object with the enclave project, wasm hash, commitment, the OutLayer tx and your `viewKey`.
+</Step>
+<Step>
+**Deposit as usual.** Send the input to `depositAddress` exactly as for a public swap (any chain Tidepool supports, `depositMode: "SIMPLE"`).
+</Step>
+<Step>
+**Shield.** Once the deposit is credited, the per-quote deposit account transfers it to the shared Tidepool treasury (`maker.tidepool-sandbox.testnet`) in one `execute_intents` call. That transaction names no recipient.
+</Step>
+<Step>
+**TEE authorization.** A few seconds later (randomized delay) Tidepool calls the enclave again with the sealed ticket and a sealed deposit report. The enclave checks the deposit belongs to the sealed route, covers `minAmountIn` and that the payout never exceeds the quote, then returns the payout instruction **sealed to Tidepool's settlement key** plus an ed25519 payout authorization. Tidepool verifies the authorization before paying.
+</Step>
+<Step>
+**Unshield.** The treasury pays the recipient in its own transaction (an `execute_intents` withdrawal from the treasury, then the bridge payout for other chains). The status turns `SUCCESS`.
+</Step>
+</Steps>
+
+A confidential quote takes longer than a public one: each OutLayer call waits for an OutLayer worker to resume the yield, which took **about 10 to 70 seconds** in testing (depending on OutLayer's queue). Expect the live quote and the payout authorization to take that long each.
+
+**Live example (2026-11-30).** 1 USDC on NEAR -> 0.9974 USDC on Base Sepolia, `confidentiality: "basic"`, `SUCCESS` in about 2.7 minutes after the deposit. Public status `nearTxHashes`: the [shield](https://testnet.nearblocks.io/txns/4cdNtYFSP4Wa8FrBhZYgn3jf3HMpPaUHdSrY7deSewC8) (deposit account -> treasury), the [OutLayer TEE payout authorization](https://testnet.nearblocks.io/txns/HLpnPkvUS1tLpAC68j2qtFjQ8cdqSxYQS26uFx5yHeFV) and the [OutLayer TEE seal](https://testnet.nearblocks.io/txns/7UMpENH55fDkmdELygkrcnch4HSPppyEU7c9nJB7iCUY); `recipient` and `refundTo` show `sealed` and `destinationChainTxHashes` is empty. Only the `viewKey` holder sees the treasury payout txs.
+
+Every enclave call is a NEAR testnet transaction to `outlayer.testnet`, paid in free testnet NEAR (no USD fee), and its logs show the exact wasm hash that ran. Check the enclave at any time with `GET /v0/confidential`.
+
+## What stays private and what is public
+
+| | Public swap | Confidential swap (Tidepool) |
+| --- | --- | --- |
+| Swap tx linking deposit -> recipient | Yes, `swap (execute_intents)` in `nearTxHashes` | **No.** Shield (deposit -> treasury) and payout (treasury -> recipient) are separate transactions |
+| `GET /v0/status` without `viewKey` | Full | Redacted: `recipient` / `refundTo` show `sealed`; no payout tx, payout amount or intent hashes; `nearTxHashes` lists only the shield and OutLayer TEE txs |
+| `GET /v0/status` with `viewKey` | n/a | Full, including the payout tx |
+| `/explorer` and `/v0/explorer/swaps` | Deposit address, parties, amounts, all txs | Assets and chains only, `confidential: true`, OutLayer TEE txs. No deposit address, parties, amounts or swap txs |
+| OutLayer transactions | n/a | Public, but carry only ciphertext, commitments and signatures |
+| Shield and payout transactions themselves | n/a | Public on their chains, each on its own |
+
+**Honest limits.**
+- Tidepool operates the treasury and the server, so Tidepool (like the 1Click operator on mainnet) can see the route while it settles. The enclave holds the durable sealed mapping and authorizes each payout; the on-chain world and the public API don't see the link.
+- On a quiet testnet, an observer can still guess a pair from timing and amounts (one deposit into the treasury, one payout out of it seconds later with a similar value). There is no mixing pool or batching yet.
+- Refunds and excess refunds go from the deposit account straight back to `refundTo` (the sender), as on a public swap.
+- Supported: `EXACT_INPUT`, `EXACT_OUTPUT` and `FLEX_INPUT`; `depositMode: "SIMPLE"`; deposit, refund and recipient types `ORIGIN_CHAIN` / `INTENTS` / `DESTINATION_CHAIN`. Not supported with confidentiality: `ANY_INPUT`, `depositMode: "MEMO"`, `appFees`, `simulate` (400). The `CONFIDENTIAL_INTENTS` deposit/recipient types (private balances) still return 400.
+
+## Try it as an agent
+
+```bash
+U=https://www.usetidepool.tech
+# 1. Quote (1 test USDC on NEAR -> USDC on Base Sepolia), confidential
+curl -s -X POST $U/v0/quote -H 'content-type: application/json' -d '{
+  "dry": false, "swapType": "EXACT_INPUT", "slippageTolerance": 100,
+  "originAsset": "nep141:usdc.tidepool-sandbox.testnet", "depositType": "INTENTS",
+  "destinationAsset": "nep141:base-0x38d81431b9f76d9699af7517040d5221d9dea252.tp-omft.testnet",
+  "amount": "1000000", "refundTo": "YOUR.testnet", "refundType": "INTENTS",
+  "recipient": "0xYOUR_BASE_ADDRESS", "recipientType": "DESTINATION_CHAIN",
+  "deadline": "'$(date -u -d '+20 min' +%Y-%m-%dT%H:%M:%SZ)'",
+  "confidentiality": "basic"
+}' | tee quote.json | jq '{depositAddress: .quote.depositAddress, confidential}'
+
+# 2. Deposit 1 USDC to .quote.depositAddress (an intents transfer for depositType INTENTS)
+
+# 3. Poll. Public view (redacted) vs your view (viewKey)
+D=$(jq -r .quote.depositAddress quote.json); K=$(jq -r .confidential.viewKey quote.json)
+curl -s "$U/v0/status?depositAddress=$D" | jq '{status, nearTxHashes: .swapDetails.nearTxHashes, confidential: .confidential.view}'
+curl -s "$U/v0/status?depositAddress=$D&viewKey=$K" | jq '{status, swapDetails}'
+```
+
+The quote response carries:
+
+```json
+"confidential": {
+  "confidential": true,
+  "confidentiality": "basic",
+  "tee": "Intel TDX via OutLayer (testnet)",
+  "outlayerContract": "outlayer.testnet",
+  "enclaveProject": "morrowseal-ops.testnet/tidepool-confidential",
+  "enclaveWasmSha256": "d6372727f102a38fdcc1c8256f249bdd7a7166fc91debb45263ede06349b9d83",
+  "attestationKey": "f44cb0f2a689b031f43ae3d564060bb730fc92b1cd87d347e23dac03e8bf10ee",
+  "commitment": "<sha256 of the sealed ticket>",
+  "outlayerTxHash": "<request_execution tx>",
+  "outlayerTxUrl": "https://testnet.nearblocks.io/txns/<request_execution tx>",
+  "viewKey": "<keep this>"
+}
+```
+
+## The enclave
+
+- Source: [`enclave/`](https://github.com/Watchmeecryt/tidepool/tree/main/enclave) in the Tidepool repo, Rust, `wasm32-wasip2`, built with Rust 1.99 (`rust-toolchain.toml`).
+- OutLayer project `morrowseal-ops.testnet/tidepool-confidential` on `outlayer.testnet`; wasm sha256 `d6372727f102a38fdcc1c8256f249bdd7a7166fc91debb45263ede06349b9d83` (also in `GET /v0/confidential` and in every `execution_requested` log).
+- Keys: `HKDF(PROTECTED_TP_CONF_MASTER)`. The master secret was generated inside the OutLayer keystore TEE (`outlayer secrets set --generate PROTECTED_TP_CONF_MASTER:hex32`), is readable only by this project for whitelisted callers, and is never shown to anyone.
+- Actions: `pubkey`, `seal`, `release`. A rebuild changes the wasm hash; check `/v0/confidential`.

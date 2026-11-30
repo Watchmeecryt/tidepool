@@ -407,7 +407,7 @@
     },
     "/v0/status": {
       "get": {
-        "description": "Retrieves the current status of a swap using the unique deposit address from the quote, if quote response included deposit memo, it is required as well.\n\nThe response includes the state of the swap (e.g., pending, processing, success, refunded) and any associated swap and transaction details.\n\nTidepool: poll every 2-5 seconds after you deposit and stop on SUCCESS, REFUNDED or FAILED. An unpaid quote stays PENDING_DEPOSIT after its deadline, matching 1Click (there is no EXPIRED status); tidepool.note may say \"Deadline passed with no deposit\". Stop polling once the deadline has passed with no deposit, or request a new quote. A KNOWN_DEPOSIT_TX swap with nothing credited becomes FAILED right after the deadline if every submitted EVM deposit tx reverted, otherwise 24 hours after the deadline (tidepool.note explains which). Expired unpaid quotes are checked once a minute (a late deposit is still refunded); the worker stops watching 24 hours after the deadline. If an execute_intents call times out after the transaction has already landed, the next worker pass recovers it and the swap still finishes SUCCESS or REFUNDED; tidepool.note may mention a retry. A stuck PROCESSING swap can be flagged for operators in /admin; that flag is not in this response.",
+        "description": "Retrieves the current status of a swap using the unique deposit address from the quote, if quote response included deposit memo, it is required as well.\n\nThe response includes the state of the swap (e.g., pending, processing, success, refunded) and any associated swap and transaction details.\n\nTidepool: poll every 2-5 seconds after you deposit and stop on SUCCESS, REFUNDED or FAILED. An unpaid quote stays PENDING_DEPOSIT after its deadline, matching 1Click (there is no EXPIRED status); tidepool.note may say \"Deadline passed with no deposit\". Stop polling once the deadline has passed with no deposit, or request a new quote. A KNOWN_DEPOSIT_TX swap with nothing credited becomes FAILED right after the deadline if every submitted EVM deposit tx reverted, otherwise 24 hours after the deadline (tidepool.note explains which). Expired unpaid quotes are checked once a minute (a late deposit is still refunded); the worker stops watching 24 hours after the deadline. If an execute_intents call times out after the transaction has already landed, the next worker pass recovers it and the swap still finishes SUCCESS or REFUNDED; tidepool.note may mention a retry. A stuck PROCESSING swap can be flagged for operators in /admin; that flag is not in this response.\n\nConfidential swaps (`confidentiality` basic/advanced): the response carries a `confidential` object and is redacted unless you pass `viewKey`; `nearTxHashes` never contains a swap hash linking deposit to payout.",
         "operationId": "getExecutionStatus",
         "parameters": [
           {
@@ -422,6 +422,15 @@
             "name": "depositMemo",
             "required": false,
             "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "viewKey",
+            "required": false,
+            "in": "query",
+            "description": "Tidepool: the `confidential.viewKey` from a confidential quote. Without it a confidential swap's status is redacted (recipient and refundTo show `sealed`, no payout tx, payout amount or intent hashes; nearTxHashes lists only the shield and OutLayer TEE transactions). With it you get the full status including the payout tx.",
             "schema": {
               "type": "string"
             }
@@ -1758,6 +1767,68 @@
           }
         }
       }
+    },
+    "/v0/confidential": {
+      "get": {
+        "operationId": "TidepoolConfidentialInfo",
+        "tags": [
+          "Tidepool"
+        ],
+        "summary": "Confidential swaps: OutLayer TEE enclave info (Tidepool extension, not part of 1Click)",
+        "description": "Which OutLayer TEE enclave seals confidential quotes: OutLayer contract, project, wasm sha256 and URL, the enclave's ECIES key and ed25519 attestation key. No auth.",
+        "responses": {
+          "200": {
+            "description": "Enclave info",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "modes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "outlayerContract": {
+                      "type": "string",
+                      "example": "outlayer.testnet"
+                    },
+                    "enclaveProject": {
+                      "type": "string",
+                      "example": "morrowseal-ops.testnet/tidepool-confidential"
+                    },
+                    "enclaveWasmSha256": {
+                      "type": "string"
+                    },
+                    "enclaveWasmUrl": {
+                      "type": "string"
+                    },
+                    "enclavePubkey": {
+                      "type": "string"
+                    },
+                    "attestationKey": {
+                      "type": "string"
+                    },
+                    "tee": {
+                      "type": "string"
+                    },
+                    "call": {
+                      "type": "string"
+                    },
+                    "note": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2395,7 +2466,7 @@
           },
           "confidentiality": {
             "type": "string",
-            "description": "Confidentiality mode for this quote. PUBLIC is the default; BASIC or ADVANCED request Confidential Intents handling.",
+            "description": "Confidentiality mode for this quote. `public` is the default. Tidepool: `basic` or `advanced` runs a Confidential Intents swap whose deposit -> payout route is sealed inside Tidepool's OutLayer TEE enclave (Intel TDX, `outlayer.testnet` `request_execution`, wasm hash verifiable on chain). The deposit is moved into the shared Tidepool treasury in one transaction and the treasury pays the recipient in a separate one, so no public swap transaction links the deposit to the payout. `basic` and `advanced` currently run the same flow (official docs don't yet say how they differ). Supported with EXACT_INPUT, EXACT_OUTPUT and FLEX_INPUT, depositMode SIMPLE, no appFees, no simulate. The live response adds a `confidential` object (enclaveProject, enclaveWasmSha256, commitment, outlayerTxHash, viewKey). Testnet approximation, not the mainnet NEAR Intents private shard.",
             "enum": [
               "public",
               "basic",
@@ -33292,6 +33363,10 @@
           },
           "note": {
             "type": "string"
+          },
+          "confidentialSwaps": {
+            "type": "number",
+            "description": "Funded confidential swaps (shown without deposit address, parties, payout amount or swap txs)."
           }
         }
       }

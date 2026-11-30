@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 
 const ORIGIN = process.env.NEXT_PUBLIC_TIDEPOOL_URL || '';
 type Side = { assetId: string; symbol: string; chain: string; chainName: string; amount: string | null; amountUsd: string | null };
-type Swap = { depositAddress: string; depositMemo: string | null; status: string; swapType: string; createdAt: string; updatedAt: string; from: Side; to: Side; sender: string | null; recipient: string | null; txs: { label: string; url: string }[] };
+type Swap = { depositAddress: string | null; depositMemo: string | null; confidential?: boolean; confidentiality?: string; status: string; swapType: string; createdAt: string; updatedAt: string; from: Side; to: Side; sender: string | null; recipient: string | null; txs: { label: string; url: string }[] };
 type Page = { data: Swap[]; page: number; limit: number; total: number; totalPages: number };
 type Stats = { totalSwaps: number; success: number; refunded: number; failed: number; processing: number; volumeUsd: string; swaps24h: number; volume24hUsd: string; uniqueAddresses: number; wallets?: number; liveQuotes?: number; dryQuotes?: number; chains: { chain: string; chainName: string; swaps: number }[] };
 
@@ -91,19 +91,26 @@ export function SwapExplorer() {
           <table className="w-full min-w-[860px] text-sm">
             <thead><tr className="text-left text-xs text-fd-muted-foreground">{['Time', 'From', '', 'To', 'Status', 'Sender', 'Recipient', 'Deposit', 'Txs'].map((h, i) => <th key={i} className="px-4 py-2.5 font-medium">{h}</th>)}</tr></thead>
             <tbody>
-              {res?.data.map(s => {
+              {res?.data.map((s, idx) => {
                 const [label, cls] = STATUS[s.status] || ['Processing', 'text-fd-muted-foreground bg-fd-muted'];
                 return (
-                  <tr key={s.depositAddress + (s.depositMemo || '')} className="border-t hover:bg-fd-accent/50">
+                  <tr key={s.depositAddress ? s.depositAddress + (s.depositMemo || '') : `c-${s.createdAt}-${idx}`} className="border-t hover:bg-fd-accent/50">
                     <td className="whitespace-nowrap px-4 py-3 text-fd-muted-foreground" title={new Date(s.createdAt).toUTCString()}>{ago(s.createdAt)}</td>
                     <td className="px-4 py-3"><Asset s={s.from} /></td>
                     <td className="px-1 text-fd-muted-foreground">→</td>
                     <td className="px-4 py-3"><Asset s={s.to} /></td>
                     <td className="px-4 py-3"><span className={`rounded-full px-2.5 py-1 text-xs font-medium ${cls}`}>{label}</span></td>
+                    {s.confidential ? (<>
+                    <td className="px-4 py-3 text-xs text-fd-muted-foreground">Sealed</td>
+                    <td className="px-4 py-3 text-xs text-fd-muted-foreground">Sealed</td>
+                    <td className="px-4 py-3 text-xs"><span className="rounded-full bg-fd-muted px-2 py-0.5 font-medium" title="Confidential swap: route sealed in an OutLayer TEE enclave; no public swap tx links deposit to payout">🛡 Confidential</span></td>
+                    <td className="whitespace-nowrap px-4 py-3 text-xs">{s.txs.length ? s.txs.map((t, i) => <a key={i} href={t.url} target="_blank" rel="noopener noreferrer" title={t.label} className="me-2 text-fd-primary hover:underline">TEE{s.txs.length > 1 ? ` ${i + 1}` : ''} ↗</a>) : '—'}</td>
+                    </>) : (<>
                     <td className="px-4 py-3 font-mono text-xs" title={s.sender || ''}>{short(s.sender)}</td>
                     <td className="px-4 py-3 font-mono text-xs" title={s.recipient || ''}>{short(s.recipient)}</td>
-                    <td className="px-4 py-3 font-mono text-xs" title={s.depositAddress}>{short(s.depositAddress)}{s.depositMemo ? <span className="text-fd-muted-foreground"> #{s.depositMemo}</span> : null}</td>
+                    <td className="px-4 py-3 font-mono text-xs" title={s.depositAddress || ''}>{short(s.depositAddress)}{s.depositMemo ? <span className="text-fd-muted-foreground"> #{s.depositMemo}</span> : null}</td>
                     <td className="whitespace-nowrap px-4 py-3 text-xs">{s.txs.length ? s.txs.slice(-3).map((t, i) => <a key={i} href={t.url} target="_blank" rel="noopener noreferrer" title={t.label} className="me-2 text-fd-primary hover:underline">{i === s.txs.slice(-3).length - 1 ? 'Final' : `#${i + 1}`} ↗</a>) : '—'}</td>
+                    </>)}
                   </tr>
                 );
               })}

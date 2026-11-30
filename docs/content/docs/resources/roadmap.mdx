@@ -8,12 +8,16 @@ Tidepool now covers the full public 1Click v0 surface on NEAR testnet, plus test
 
 ## Planned
 
-Nothing is in progress. If you need something, say so. Demand decides the order.
+- `CONFIDENTIAL_INTENTS` private balances (`/v0/account/balances` on a sealed ledger) on top of the same OutLayer TEE enclave, if there is demand.
+- Distinct `basic` vs `advanced` behaviour once NEAR documents the difference.
+
+Nothing else is in progress. If you need something, say so. Demand decides the order.
 
 ## Shipped
 
 | Feature | Shipped | Notes |
 | --- | --- | --- |
+| Confidential swaps: `confidentiality: "basic" \| "advanced"` via an OutLayer TEE enclave (Intel TDX, `outlayer.testnet`) | 2026-11-30 | Route sealed in the TEE, shield into the treasury and a separate treasury payout, no linking swap hash; testnet approximation. See [Confidential swaps](/docs/guides/confidential-swaps). |
 | Signed intents: `/v0/generate-intent`, `/v0/submit-intent` | 2026-10-27 | `INTENTS`-deposit quotes. See [Generate intent](/docs/api-reference/generate-intent). |
 | Limit orders: `/v0/orders` | 2026-10-27 | JSON:API. Filled by the Tidepool maker. See [Orders](/docs/api-reference/create-order). |
 | `appFees` | 2026-10-27 | Fee transfers settle in the same `execute_intents` call as the swap. |
@@ -34,6 +38,6 @@ Nothing is in progress. If you need something, say so. Demand decides the order.
 
 | Feature | Why |
 | --- | --- |
-| `CONFIDENTIAL_INTENTS` (deposit, refund and recipient type) | It depends on NEAR's private Confidential Intents infrastructure, which is not available on testnet. These types return 400 on Tidepool; the separate `confidentiality` parameter is accepted and ignored. Since [Oct 27, 2026](https://docs.near-intents.org/changelog/entries/2026-10-27-1click-confidential.md) mainnet 1Click settles every swap confidentially (`nearTxHashes` lists only shield/unshield); Tidepool swaps settle publicly and include the swap hash. Rely on `status`, not on a swap hash. Test it on mainnet with small amounts. |
+| `CONFIDENTIAL_INTENTS` (deposit, refund and recipient type) | It depends on NEAR's private Confidential Intents infrastructure, which is not available on testnet. These types (private balances) return 400 on Tidepool. The separate `confidentiality: "basic" | "advanced"` parameter **is** supported through Tidepool's OutLayer TEE enclave (see [Confidential swaps](/docs/guides/confidential-swaps)). Rely on `status`, not on a swap hash. |
 
 Shipped work is recorded in the [Changelog](/docs/resources/changelog).

@@ -48,11 +48,18 @@ Checked against the official 1Click OpenAPI (`https://1click.chaindefuser.com/do
 | Unpaid / uncredited quotes | An unpaid quote stays `PENDING_DEPOSIT` after the deadline (1Click has no `EXPIRED` status). `FAILED` means the swap encountered an error. | Same for unpaid quotes: they stay `PENDING_DEPOSIT` past the deadline (`tidepool.note` may say the deadline passed with no deposit). A `KNOWN_DEPOSIT_TX` swap with nothing credited becomes `FAILED` right after the deadline if the submitted EVM deposit tx reverted, otherwise 24 hours after the deadline. Expired unpaid quotes are checked once a minute. |
 | Extras | — | `POST /v0/faucet` (site-only: direct calls answer 403 `site_only`; claim at https://app.usetidepool.tech/faucet), `GET /v0/health`, the quote field `simulate` (`STUCK` or `FAILED`) and `tidepool` objects in responses |
 
+## Confidential swaps
+
+| Feature | Behaviour on Tidepool |
+| --- | --- |
+| `confidentiality: "basic"` / `"advanced"` | **Supported since 2026-11-30** as a Tidepool OutLayer TEE testnet approximation: the deposit -> payout route is sealed in an OutLayer enclave (Intel TDX, `outlayer.testnet`), the deposit is shielded into the shared treasury and the treasury pays the recipient in a separate transaction, so `nearTxHashes` holds no swap hash linking the two. `basic` and `advanced` run the same flow today. EXACT_INPUT, EXACT_OUTPUT, FLEX_INPUT; `depositMode: SIMPLE`; no `appFees`. See [Confidential swaps](/docs/guides/confidential-swaps). |
+| `confidentiality: "public"` (default) | Public settlement, swap hash in `nearTxHashes`. |
+| `CONFIDENTIAL_INTENTS` deposit, refund and recipient types | Not supported (private balances on NEAR's private shard); return 400. |
+
 ## Accepted but no effect
 
 | Feature | Behaviour on Tidepool |
 | --- | --- |
-| `confidentiality` | Accepted and ignored; swaps settle publicly (see the [settlement distinction](#settlement-distinction) below and [NEAR's Oct 27, 2026 update](https://docs.near-intents.org/changelog/entries/2026-10-27-1click-confidential.md)). The `CONFIDENTIAL_INTENTS` deposit, refund and recipient types are not supported and return 400. |
 | `referral`, `rebates`, `insured`, `virtualChain*`, `connectedWallets`, `sessionId`, `quoteWaitingTimeMs` | Accepted and echoed, no effect |
 
 ## Agent API (`/v1`)
@@ -71,4 +78,4 @@ Checked against the official Agent API OpenAPI (`https://api.agentsonintents.com
 
 ## Settlement distinction
 
-On mainnet, 1Click now settles every swap confidentially on the NEAR Private Shard, so `swapDetails.nearTxHashes` lists only the public shield and unshield transactions ([NEAR changelog, Oct 27, 2026](https://docs.near-intents.org/changelog/entries/2026-10-27-1click-confidential.md)). Tidepool testnet swaps settle publicly on the testnet verifier, so `nearTxHashes` also includes the swap's own hash. This is not a choice by Tidepool: confidential settlement (NEAR Private Shard / Confidential Intents) runs on NEAR's private infrastructure, which isn't exposed to outside builders. Rely on `status` (`SUCCESS` means delivered), not on the presence of a swap hash, so the same code works on both.
+On mainnet, 1Click now settles every swap confidentially on the NEAR Private Shard, so `swapDetails.nearTxHashes` lists only the public shield and unshield transactions ([NEAR changelog, Oct 27, 2026](https://docs.near-intents.org/changelog/entries/2026-10-27-1click-confidential.md)). Tidepool testnet swaps settle publicly by default, so `nearTxHashes` also includes the swap's own hash. With `confidentiality: "basic"` or `"advanced"`, Tidepool settles through its own OutLayer TEE enclave and `nearTxHashes` lists only the shield and OutLayer TEE transactions, close to mainnet's shield/unshield shape (see [Confidential swaps](/docs/guides/confidential-swaps)). NEAR's own private shard isn't exposed to outside builders, so this is an approximation. Rely on `status` (`SUCCESS` means delivered), not on the presence of a swap hash, so the same code works on both.

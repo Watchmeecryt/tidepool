@@ -29,6 +29,7 @@ import { runDemo, demoInfo, DemoRefused } from './demo.mjs';
 import { renderPage, docs, llmsTxt, llmsFull, agentsMd } from './site.mjs';
 import { handleV1 } from './agent-api/router.js';
 import { explorerSwaps, explorerStats, explorerLimited } from './explorer.js';
+import { info as confidentialInfo } from './confidential.mjs';
 
 await loadKeys({ env: process.env.TIDEPOOL_KEYS, dir: process.env.TIDEPOOL_KEYS ? null : new URL('../../.secrets', import.meta.url).pathname });
 await initEngine();
@@ -131,8 +132,9 @@ const server = http.createServer(async (req, res) => {
     if (p === '/v0/tokens' && req.method === 'GET') { const ondo = ['1','true','yes'].includes(String(url.searchParams.get('ondoTokens') || '').toLowerCase()); return json(res, 200, await tokens({ ondo })); }
     if (p === '/v0/quote' && req.method === 'POST') return json(res, 200, await quote(await readBody(req), { authed: authed(req) }));
     if (p === '/v0/deposit/submit' && req.method === 'POST') return json(res, 200, submitDeposit(await readBody(req)));
-    if (p === '/v0/status' && req.method === 'GET') { const s = statusOf(url.searchParams.get('depositAddress'), url.searchParams.get('depositMemo')); return s ? json(res, 200, s) : json(res, 404, { message: 'Deposit address not found' }); }
+    if (p === '/v0/status' && req.method === 'GET') { const s = statusOf(url.searchParams.get('depositAddress'), url.searchParams.get('depositMemo'), url.searchParams.get('viewKey')); return s ? json(res, 200, s) : json(res, 404, { message: 'Deposit address not found' }); }
     // ---- Tidepool extensions ----
+    if (p === '/v0/confidential' && req.method === 'GET') return json(res, 200, confidentialInfo());
     if (p === '/v0/demo/run' && ['GET', 'POST'].includes(req.method)) {
       // One-call demo: runs swap and/or LIMIT order with the server-held demo account (see demo.mjs). Tidepool extension.
       const flowQ = url.searchParams.get('flow');

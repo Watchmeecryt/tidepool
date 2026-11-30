@@ -15,7 +15,7 @@ const features = [
 ];
 
 
-// What the testnet covers. Keep in sync with docs/resources/compatibility. Confidential intents are NOT supported.
+// What the testnet covers. Keep in sync with docs/resources/compatibility. confidentiality basic/advanced runs on Tidepool's OutLayer TEE (CONFIDENTIAL_INTENTS types are not supported).
 const covered = [
   { t: 'Signed intents', d: 'generate-intent and submit-intent, settled by the verifier.', href: '/docs/api-reference/generate-intent' },
   { t: 'Limit orders', d: 'Create, list, fetch and cancel orders on /v0/orders.', href: '/docs/api-reference/create-order' },
@@ -23,6 +23,7 @@ const covered = [
   { t: 'ANY_INPUT', d: 'Open-amount deposits, plus the withdrawals endpoint.', href: '/docs/api-reference/get-any-input-quote-withdrawals' },
   { t: 'MEMO deposits', d: 'depositMode MEMO for NEAR-native origin-chain tokens, Stellar and XRP Ledger.', href: '/docs/resources/compatibility' },
   { t: 'Auth', d: 'authenticate and refresh JWTs. Any API key is accepted.', href: '/docs/api-reference/authenticate' },
+  { t: 'Confidential swaps', d: 'confidentiality basic/advanced, sealed in an OutLayer TEE enclave. No public swap hash links deposit to payout.', href: '/docs/guides/confidential-swaps' },
   { t: 'Stuck & failed swaps', d: 'Reproduce partial deposits, expired quotes and simulated stuck or failed swaps.', href: '/docs/guides/failure-cases' },
   { t: '31/31 spec checks', d: 'Response codes and schemas checked against the official 1Click OpenAPI.', href: 'https://github.com/Watchmeecryt/tidepool-examples/blob/main/CONFORMANCE.md' },
 ];
@@ -111,7 +112,7 @@ export default function HomePage() {
             </Link>
           ))}
         </div>
-        <p className="mt-6 text-center text-sm text-fd-muted-foreground">Not supported: confidential intents. Swaps settle publicly on testnet. See the <Link href="/docs/resources/compatibility" className="underline underline-offset-2">compatibility table</Link>.</p>
+        <p className="mt-6 text-center text-sm text-fd-muted-foreground">Not supported: CONFIDENTIAL_INTENTS private balances. Confidential swaps run on Tidepool&apos;s OutLayer TEE (a testnet approximation). See the <Link href="/docs/resources/compatibility" className="underline underline-offset-2">compatibility table</Link>.</p>
       </section>
 
       <section className="mx-auto w-full max-w-3xl px-6 pt-20 text-center">

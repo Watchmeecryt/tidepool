@@ -6,3 +6,4 @@ contracts/token/target/
 .example-account.json
 scripts/sui-coins/build/
 data/
+enclave/target/

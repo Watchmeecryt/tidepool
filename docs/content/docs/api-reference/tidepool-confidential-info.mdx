@@ -1,0 +1,74 @@
+---
+title: "Confidential swaps: OutLayer TEE enclave info"
+icon: ShieldCheck
+description: "GET /v0/confidential · Tidepool extension"
+---
+
+<p><span className="tp-method tp-get">GET</span><code>{"/v0/confidential"}</code></p>
+
+<Callout title="Tidepool extension">This endpoint is not part of the 1Click API. Do not call it on mainnet.</Callout>
+
+Which OutLayer TEE enclave seals confidential quotes: OutLayer contract, project, wasm sha256 and URL, the enclave's ECIES key and ed25519 attestation key. No auth.
+
+**Operation id:** `TidepoolConfidentialInfo`
+
+## Request
+
+<Tabs items={['curl', 'JavaScript']}>
+<Tab value="curl">
+
+```bash
+curl "https://www.usetidepool.tech/v0/confidential"
+```
+
+</Tab>
+<Tab value="JavaScript">
+
+```ts
+const res = await fetch('https://www.usetidepool.tech/v0/confidential');
+const data = await res.json();
+```
+
+</Tab>
+</Tabs>
+
+## Responses
+
+### 200 Enclave info
+
+```json
+{
+  "enabled": true,
+  "modes": [
+    "string"
+  ],
+  "outlayerContract": "outlayer.testnet",
+  "enclaveProject": "morrowseal-ops.testnet/tidepool-confidential",
+  "enclaveWasmSha256": "string",
+  "enclaveWasmUrl": "string",
+  "enclavePubkey": "string",
+  "attestationKey": "string",
+  "tee": "string",
+  "call": "string",
+  "note": "string"
+}
+```
+
+<Accordions><Accordion title="Response fields">
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `enabled` | boolean |  |  |
+| `modes` | string[] |  |  |
+| `outlayerContract` | string |  |  |
+| `enclaveProject` | string |  |  |
+| `enclaveWasmSha256` | string |  |  |
+| `enclaveWasmUrl` | string |  |  |
+| `enclavePubkey` | string |  |  |
+| `attestationKey` | string |  |  |
+| `tee` | string |  |  |
+| `call` | string |  |  |
+| `note` | string |  |  |
+
+</Accordion></Accordions>
+
