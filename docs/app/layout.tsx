@@ -32,10 +32,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: '(prefers-color-scheme: light)', color: BRAND.themeColorLight },
-    { media: '(prefers-color-scheme: dark)', color: BRAND.themeColor },
-  ],
+  // Default chrome to light; the in-page theme toggle still switches the document class.
+  themeColor: BRAND.themeColorLight,
 };
 
 export default function Layout({ children }: LayoutProps<'/'>) {
