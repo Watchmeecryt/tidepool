@@ -9,10 +9,10 @@ import { viewKeyHash } from '../src/confidential.mjs';
 
 const usdc = TOKENS.find(t => t.symbol === 'USDC'), usdt = TOKENS.find(t => t.symbol === 'USDT');
 const conf = () => ({
-  quoteResponse: { correlationId: 'c1', timestamp: new Date().toISOString(), quoteRequest: { swapType: 'EXACT_INPUT', originAsset: usdc.assetId, destinationAsset: usdt.assetId, recipient: 'bob.testnet', refundTo: 'alice.testnet', recipientType: 'INTENTS', confidentiality: 'basic' }, quote: { amountIn: '1000000', amountInFormatted: '1', amountOut: '990000', amountOutFormatted: '0.99', deadline: new Date(Date.now() + 600e3).toISOString() } },
+  quoteResponse: { correlationId: 'c1', timestamp: new Date().toISOString(), quoteRequest: { swapType: 'EXACT_INPUT', originAsset: usdc.assetId, destinationAsset: usdt.assetId, amount: '1000000', recipient: 'bob.testnet', refundTo: 'alice.testnet', recipientType: 'INTENTS', confidentiality: 'basic' }, quote: { amountIn: '1000000', amountInFormatted: '1', amountInUsd: '1.00', minAmountIn: '1000000', amountOut: '990000', amountOutFormatted: '0.99', amountOutUsd: '0.99', minAmountOut: '980000', deadline: new Date(Date.now() + 600e3).toISOString() } },
   status: 'SUCCESS', updatedAt: new Date().toISOString(), amountIn: '1000000', amountOut: '990000', deposited: '1000000',
   txs: [{ label: 'confidential shield', hash: 'SHIELD', public: true }, { label: 'OutLayer TEE payout authorization', hash: 'REL', public: true }, { label: 'confidential payout', hash: 'PAYOUT' }],
-  intentHashes: ['IH'], originTxs: [], destTxs: ['PAYOUT'], intentsAccount: 'dep.testnet',
+  intentHashes: ['IH'], originTxs: ['0xORIGIN'], destTxs: ['PAYOUT'], intentsAccount: 'dep.testnet',
   conf: { confidentiality: 'basic', stage: 'paid', commitment: 'cm', sealTx: 'SEAL', releaseTx: 'REL', viewKeyHash: viewKeyHash('vk') },
 });
 
@@ -21,13 +21,28 @@ test('confidential status is redacted without the viewKey and full with it', () 
   try {
     const r = statusOf('depaddr');
     const txt = JSON.stringify(r);
-    assert.ok(!txt.includes('bob.testnet') && !txt.includes('alice.testnet') && !txt.includes('PAYOUT') && !txt.includes('dep.testnet'));
-    assert.deepEqual(r.swapDetails.nearTxHashes, ['SHIELD', 'REL', 'SEAL']);
-    assert.equal(r.swapDetails.amountOut, undefined);
+    assert.ok(!txt.includes('bob.testnet') && !txt.includes('alice.testnet') && !txt.includes('PAYOUT') && !txt.includes('dep.testnet') && !txt.includes('0xORIGIN') && !txt.includes('SHIELD'));
+    assert.ok(!txt.includes('1000000') && !txt.includes('990000') && !txt.includes('0.99') && !txt.includes('1.00'));
+    assert.deepEqual(r.swapDetails.nearTxHashes, ['SEAL', 'REL']);
+    assert.deepEqual(r.swapDetails.originChainTxHashes, []);
+    assert.equal(r.swapDetails.amountIn, null);
+    assert.equal(r.swapDetails.amountInFormatted, null);
+    assert.equal(r.swapDetails.depositedAmount, null);
+    assert.equal(r.swapDetails.amountOut, null);
+    assert.equal(r.quoteResponse.quoteRequest.amount, null);
+    assert.equal(r.quoteResponse.quote.amountIn, null);
+    assert.equal(r.quoteResponse.quote.amountOut, null);
+    assert.equal(r.quoteResponse.quote.minAmountIn, null);
+    assert.ok((r.tidepool.explorer || []).every((e) => /TEE|OutLayer/i.test(e.label) && !/shield/i.test(e.label)));
     assert.equal(r.confidential.confidential, true); assert.equal(r.confidential.linked, false);
     const full = statusOf('depaddr', undefined, 'vk');
-    assert.ok(JSON.stringify(full).includes('PAYOUT'));
+    const ftxt = JSON.stringify(full);
+    assert.ok(ftxt.includes('PAYOUT') && ftxt.includes('0xORIGIN') && ftxt.includes('1000000'));
+    assert.equal(full.quoteResponse.quote.amountIn, '1000000');
+    assert.equal(full.swapDetails.amountIn, '1000000');
+    assert.ok(full.swapDetails.originChainTxHashes.some((x) => x.hash === '0xORIGIN'));
     assert.equal(statusOf('depaddr', undefined, 'wrong').quoteResponse.quoteRequest.recipient, 'sealed');
+    assert.equal(statusOf('depaddr', undefined, 'wrong').quoteResponse.quote.amountIn, null);
   } finally { db.swaps = saved; }
 });
 

@@ -33,7 +33,7 @@ This is Tidepool's own OutLayer TEE version of 1Click's confidential mode, for t
 
 A confidential quote takes longer than a public one: each OutLayer call waits for an OutLayer worker to resume the yield, which took **about 10 to 70 seconds** in testing (depending on OutLayer's queue). Expect the live quote and the payout authorization to take that long each.
 
-**Live example (2026-11-30).** 1 USDC on NEAR -> 0.9974 USDC on Base Sepolia, `confidentiality: "basic"`, `SUCCESS` in about 2.7 minutes after the deposit. Public status `nearTxHashes`: the [shield](https://testnet.nearblocks.io/txns/4cdNtYFSP4Wa8FrBhZYgn3jf3HMpPaUHdSrY7deSewC8) (deposit account -> treasury), the [OutLayer TEE payout authorization](https://testnet.nearblocks.io/txns/HLpnPkvUS1tLpAC68j2qtFjQ8cdqSxYQS26uFx5yHeFV) and the [OutLayer TEE seal](https://testnet.nearblocks.io/txns/7UMpENH55fDkmdELygkrcnch4HSPppyEU7c9nJB7iCUY); `recipient` and `refundTo` show `sealed` and `destinationChainTxHashes` is empty. Only the `viewKey` holder sees the treasury payout txs.
+**Live example (2026-11-30).** 1 USDC on NEAR -> 0.9974 USDC on Base Sepolia, `confidentiality: "basic"`, `SUCCESS` in about 2.7 minutes after the deposit. Public status lists only the [OutLayer TEE payout authorization](https://testnet.nearblocks.io/txns/HLpnPkvUS1tLpAC68j2qtFjQ8cdqSxYQS26uFx5yHeFV) and the [OutLayer TEE seal](https://testnet.nearblocks.io/txns/7UMpENH55fDkmdELygkrcnch4HSPppyEU7c9nJB7iCUY); amounts, the origin-chain deposit tx, the shield tx, `recipient` and `refundTo` are redacted (`null` / `sealed`) and `destinationChainTxHashes` is empty. Only the `viewKey` holder sees amounts, the origin tx and the treasury payout txs.
 
 Every enclave call is a NEAR testnet transaction to `outlayer.testnet`, paid in free testnet NEAR (no USD fee), and its logs show the exact wasm hash that ran. Check the enclave at any time with `GET /v0/confidential`.
 
@@ -42,7 +42,7 @@ Every enclave call is a NEAR testnet transaction to `outlayer.testnet`, paid in 
 | | Public swap | Confidential swap (Tidepool) |
 | --- | --- | --- |
 | Swap tx linking deposit -> recipient | Yes, `swap (execute_intents)` in `nearTxHashes` | **No.** Shield (deposit -> treasury) and payout (treasury -> recipient) are separate transactions |
-| `GET /v0/status` without `viewKey` | Full | Redacted: `recipient` / `refundTo` show `sealed`; no payout tx, payout amount or intent hashes; `nearTxHashes` lists only the shield and OutLayer TEE txs |
+| `GET /v0/status` without `viewKey` | Full | Redacted: `recipient` / `refundTo` show `sealed`; quoted and deposited amounts are `null`; no origin tx, shield tx, payout tx or intent hashes; `nearTxHashes` and `tidepool.explorer` list only OutLayer TEE seal/authorization txs |
 | `GET /v0/status` with `viewKey` | n/a | Full, including the payout tx |
 | `/explorer` and `/v0/explorer/swaps` | Deposit address, parties, amounts, all txs | Assets and chains only, `confidential: true`, OutLayer TEE txs. No deposit address, parties, amounts or swap txs |
 | OutLayer transactions | n/a | Public, but carry only ciphertext, commitments and signatures |

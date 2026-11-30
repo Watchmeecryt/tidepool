@@ -600,11 +600,22 @@ export function statusOf(depositAddress, depositMemo, viewKey) {
   const c = s.conf, outlayerTxs = [c.sealTx, c.releaseTx].filter(Boolean);
   const meta = confidentialMeta(c.confidentiality, { commitment: c.commitment }, { outlayerTxHashes: outlayerTxs.map(h => ({ hash: h, explorerUrl: txUrl(h) })), stage: c.stage, linked: false });
   if (viewKey && conf.viewKeyHash(String(viewKey)) === c.viewKeyHash) return { correlationId: qr.correlationId, quoteResponse: qr, status: s.status, updatedAt: s.updatedAt, swapDetails: d, tidepool: tp, confidential: { ...meta, view: 'full (viewKey)' } };
-  const pub = s.txs.filter(t => t.public);
-  const rq = { ...qr.quoteRequest, recipient: 'sealed', refundTo: 'sealed' };
-  const rd = { ...d, intentHashes: [], nearTxHashes: [...pub.map(t => t.hash), ...outlayerTxs.filter(h => !pub.some(t => t.hash === h))], destinationChainTxHashes: [] };
-  delete rd.amountOut; delete rd.amountOutFormatted; delete rd.amountOutUsd; delete rd.slippage;
-  return { correlationId: qr.correlationId, quoteResponse: { ...qr, quoteRequest: rq }, status: s.status, updatedAt: s.updatedAt, swapDetails: rd, tidepool: { explorer: pub.map(t => ({ label: t.label, url: urlOf(s, t.hash) })) }, confidential: { ...meta, view: 'redacted (pass viewKey for the payout tx)' } };
+  // Public view: only non-identifying TEE seal/authorization txs. No amounts, origin txs, shield tx or payout.
+  const teeTx = (t) => outlayerTxs.includes(t.hash) || /outlayer|\btee\b|request_execution/i.test(t.label || '');
+  const pub = s.txs.filter(t => t.public && teeTx(t));
+  const nearTxHashes = [...outlayerTxs];
+  for (const t of pub) if (!nearTxHashes.includes(t.hash)) nearTxHashes.push(t.hash);
+  const rq = { ...qr.quoteRequest, recipient: 'sealed', refundTo: 'sealed', amount: null };
+  const q = { ...qr.quote, amountIn: null, amountInFormatted: null, amountInUsd: null, minAmountIn: null, amountOut: null, amountOutFormatted: null, amountOutUsd: null, minAmountOut: null };
+  const rd = {
+    ...d, intentHashes: [], nearTxHashes, originChainTxHashes: [], destinationChainTxHashes: [],
+    amountIn: null, amountInFormatted: null, amountInUsd: null,
+    amountOut: null, amountOutFormatted: null, amountOutUsd: null,
+    depositedAmount: null, depositedAmountFormatted: null, depositedAmountUsd: null,
+    refundedAmount: null, refundedAmountFormatted: null, refundedAmountUsd: null,
+  };
+  delete rd.slippage;
+  return { correlationId: qr.correlationId, quoteResponse: { ...qr, quoteRequest: rq, quote: q }, status: s.status, updatedAt: s.updatedAt, swapDetails: rd, tidepool: { explorer: pub.map(t => ({ label: t.label, url: urlOf(s, t.hash) })) }, confidential: { ...meta, view: 'redacted (pass viewKey for the payout tx)' } };
 }
 
 export function submitDeposit({ txHash, depositAddress, nearSenderAccount, memo }) {
