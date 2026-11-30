@@ -77,7 +77,7 @@ function jsonLd(page: NonNullable<ReturnType<typeof source.getPage>>) {
       { '@type': 'BreadcrumbList', itemListElement: crumbs.map((c, i) => ({ '@type': 'ListItem', position: i + 1, name: c.name, item: c.url })) },
       { '@type': 'TechArticle', headline: page.data.title, description: describe(page.data.description), url, mainEntityOfPage: url,
         image: `${SITE}${getPageImageUrl(page).url}`, dateModified: LASTMOD[page.slugs.join('/')] || undefined, inLanguage: 'en',
-        about: ['NEAR Intents', '1Click API', 'testnet'], isPartOf: { '@type': 'WebSite', '@id': `${SITE}/#website`, name: BRAND.name, url: SITE },
+        about: ['NEAR Intents testnet', '1Click API testnet', 'Confidential Intents', '1Click agent API'], isPartOf: { '@type': 'WebSite', '@id': `${SITE}/#website`, name: BRAND.name, url: SITE },
         publisher: { '@type': 'Organization', '@id': `${SITE}/#org`, name: BRAND.name, url: SITE, description: BRAND.affiliationLong, sameAs: [BRAND.xUrl] } },
     ],
   };

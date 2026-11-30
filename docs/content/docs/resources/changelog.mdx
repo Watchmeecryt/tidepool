@@ -10,6 +10,7 @@ icon: ClockCounterClockwise
 - **Docs:** [Confidential swaps](/docs/guides/confidential-swaps). Compatibility, roadmap, trust model, `/openapi.json`, llms files, AGENTS.md and the [app](https://app.usetidepool.tech) (Confidential toggle) updated.
 - **Fix:** confidential TEE `release` now uses the EIP-55 checksummed `quote.depositAddress` that was sealed into the ticket, not the lowercased EVM db/tick key. A case mismatch had left Aurora (and other EVM) confidential payouts stuck in Processing with `deposit does not belong to this sealed route`. The enclave also compares 0x addresses case-insensitively.
 - **Enclave account:** the OutLayer project now lives on Tidepool's own NEAR testnet account, `tidepool-sandbox.testnet/tidepool-confidential` (wasm sha256 `e0270ced366d7f54d9e9f81cab7394e376b274edfbd686f44eef1df5ec460bed`). Check `GET /v0/confidential`.
+- **SEO and agent discovery:** titles, descriptions, OpenGraph, JSON-LD, `llms.txt` and `AGENTS.md` now cover Confidential Intents, the 1Click API testnet (drop-in for `1click.chaindefuser.com`) and the 1Click agent API.
 - **Theme:** the site, docs, explorer and app now default to light mode, including when the OS is set to dark. A saved light/dark toggle still wins.
 - **Public status:** without `viewKey`, confidential `/v0/status` now also hides quoted and deposited amounts, the origin-chain deposit tx and the shield tx. `nearTxHashes` and `tidepool.explorer` list only OutLayer TEE seal/authorization txs. Pass `viewKey` for the full status.
 

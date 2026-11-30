@@ -52,7 +52,7 @@ export default function HomePage() {
               <p className="tp-rise tp-d2 mx-auto mt-4 max-w-xl text-base font-semibold lg:mx-0">No sign-up, no API key. Just call the API.</p>
               <p className="tp-rise tp-d2 mx-auto mt-4 max-w-xl rounded-lg border border-fd-border/60 px-3 py-2 text-sm text-fd-muted-foreground lg:mx-0"><strong>Trust model:</strong> a community-operated testnet environment. Tidepool runs the maker and derives the deposit-address keys. Testnet only; never send real assets. <Link href="/docs/resources/trust-model" className="underline">Details</Link></p>
               <p className="tp-rise tp-d2 mx-auto mt-6 max-w-xl text-lg text-fd-muted-foreground lg:mx-0">
-                Tidepool is a free, community-built testnet version of the 1Click API: NEAR's unmodified verifier, test tokens, a live maker and the same Swap API endpoints. Point your app or agent at one free 1Click testnet endpoint and run the full flow end to end.
+                Tidepool is a free, community-built 1Click API testnet for NEAR Intents: drop-in compatible with 1click.chaindefuser.com, with Confidential Intents, a 1Click agent API, NEAR's unmodified verifier, test tokens and a live maker. Point your app or agent at one free endpoint and run the full flow end to end.
               </p>
               <div className="tp-rise tp-d3 mt-8 flex flex-wrap justify-center gap-3 lg:justify-start">
                 <Link href="/docs/quickstart" className="tp-btn tp-btn-primary">Run your first test swap →</Link>

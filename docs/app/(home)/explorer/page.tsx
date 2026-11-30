@@ -2,9 +2,11 @@ import type { Metadata } from 'next';
 import { SwapExplorer } from '@/components/explorer';
 
 export const metadata: Metadata = {
-  title: 'Explorer',
-  description: 'Public explorer for Tidepool testnet NEAR Intents swaps: tokens, chains, amounts, status and on-chain links.',
+  title: 'Testnet Swap Explorer',
+  description: "Public explorer for Tidepool's NEAR Intents testnet: funded cross-chain swaps, status and on-chain links. Confidential Intents hide amounts without a viewKey.",
   alternates: { canonical: '/explorer' },
+  keywords: ['NEAR Intents testnet', '1Click API testnet', 'swap explorer', 'Confidential Intents'],
+  openGraph: { url: '/explorer' },
 };
 
 export default function ExplorerPage() {
