@@ -132,7 +132,7 @@ async function solDrip({ address, accountId, assets }, ip) {
   const to = address || accountId;
   if (!SOL_CHAIN.deployed) throw new BadRequest('Solana devnet bridge is not enabled on this server');
   if (!isSolAddress(to)) throw new BadRequest(`address must be a ${SOL_CHAIN.name} address (base58 public key)`);
-  const pool = SOL_CHAIN.tokens.filter(t => !t.native);
+  const pool = SOL_CHAIN.tokens.filter(t => !t.native && Number(t.drip) > 0); // external mints (e.g. Velocity dUSDT) have their own faucet
   const list = assets?.length ? pool.filter(t => assets.includes(t.assetId) || assets.includes(t.symbol)) : pool;
   if (!list.length) throw new BadRequest('no matching assets (Solana faucet drips USDC and USDT only, not SOL)');
   const { hits, key } = assertClaimAllowed(to, 'sol', ip);

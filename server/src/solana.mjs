@@ -70,6 +70,7 @@ export const SYSTEM_PROGRAM = b58('11111111111111111111111111111111');
 export const TOKEN_PROGRAM = b58('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA');
 export const ATA_PROGRAM = b58('ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL');
 export const MEMO_PROGRAM = b58('MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr');
+const FAUCET_MINT_TO_USER = Buffer.from([75, 194, 44, 77, 10, 65, 232, 85]); // Anchor discriminator: sha256('global:mint_to_user')[0..8]
 const P = 2n ** 255n - 19n;
 const mod = (a) => ((a % P) + P) % P;
 function pow(b, e) { let r = 1n; b = mod(b); while (e > 0n) { if (e & 1n) r = mod(r * b); b = mod(b * b); e >>= 1n; } return r; }
@@ -110,7 +111,12 @@ export const ix = {
   transferChecked: (source, mint, dest, owner, amount, decimals) => ({ programId: TOKEN_PROGRAM, keys: [meta(source, false, true), meta(mint, false, false), meta(dest, false, true), meta(owner, true, false)], data: Buffer.concat([Buffer.from([12]), u64(amount), Buffer.from([decimals])]) }),
   memo: (text) => ({ programId: MEMO_PROGRAM, keys: [], data: Buffer.from(String(text), 'utf8') }), // SPL Memo v2: no signer keys needed
   mintTo: (mint, dest, authority, amount) => ({ programId: TOKEN_PROGRAM, keys: [meta(mint, false, true), meta(dest, false, true), meta(authority, true, false)], data: Buffer.concat([Buffer.from([7]), u64(amount)]) }),
+  // Drift/Velocity devnet token-faucet `mint_to_user(amount)`: permissionless, PDAs seeded by the mint. No signer beyond the fee payer.
+  faucetMintToUser: (program, mint, dest, amount) => ({ programId: b58(program), keys: [meta(findProgramAddress([Buffer.from('faucet_config'), b58(mint)], b58(program)).address, false, false), meta(mint, false, true), meta(dest, false, true),
+    meta(findProgramAddress([Buffer.from('mint_authority'), b58(mint)], b58(program)).address, false, false), meta(TOKEN_PROGRAM, false, false)], data: Buffer.concat([FAUCET_MINT_TO_USER, u64(amount)]) }),
 };
+/** Mint `amount` of t to `dest`: our own mints via mintTo (the relayer is the authority), external mints via their faucet program. */
+const mintIx = (t, dest, amount) => t.faucetProgram ? ix.faucetMintToUser(t.faucetProgram, t.mint, dest, amount) : ix.mintTo(t.mint, dest, relayer().publicKey, amount);
 const hex = (k) => Buffer.from(k).toString('hex');
 /** Compile + sign a legacy transaction. signers: [{publicKey, secretKey}]. Returns { sig (base58), raw (base64), message }. */
 export function buildTx({ feePayer, instructions, blockhash, signers }) {
@@ -229,20 +235,20 @@ export function sweepInstructions(t, dep, amount) {
   if (t.native) return [ix.systemTransfer(dep.publicKey, r.publicKey, amount)];
   return [ix.transferChecked(ataOf(dep.address, t.mint), t.mint, ataOf(r.address, t.mint), dep.publicKey, amount, t.decimals)];
 }
-/** Pay `amount` of t to `to` from the treasury. SPL: creates the recipient ATA (treasury pays rent) then transferChecked, minting the shortfall (we hold the mint authority). */
+/** Pay `amount` of t to `to` from the treasury. SPL: creates the recipient ATA (treasury pays rent) then transferChecked, minting the shortfall (our mint authority, or the faucet program for external mints). */
 export async function payoutInstructions(t, to, amount, memo) {
   const r = relayer(), tail = memo ? [ix.memo(memo)] : [];
   if (t.native) return [ix.systemTransfer(r.publicKey, to, amount), ...tail];
   const have = await treasuryBalance(t);
   const dest = ataOf(to, t.mint), out = [ix.createAtaIdempotent(r.publicKey, to, t.mint)];
   if (have >= BigInt(amount)) out.push(ix.transferChecked(ataOf(r.address, t.mint), t.mint, dest, r.publicKey, amount, t.decimals));
-  else out.push(ix.mintTo(t.mint, dest, r.publicKey, amount));
+  else out.push(mintIx(t, dest, amount));
   return [...out, ...tail];
 }
-/** Faucet: mint test SPL tokens straight to a wallet (creating its ATAs). The relayer is the mint authority. */
+/** Faucet: mint test SPL tokens straight to a wallet (creating its ATAs). The relayer is the mint authority, or the token's faucet program is. */
 export async function faucetMint(to, tokens) {
   const r = relayer(), ixs = [];
-  for (const t of tokens) ixs.push(ix.createAtaIdempotent(r.publicKey, to, t.mint), ix.mintTo(t.mint, ataOf(to, t.mint), r.publicKey, t.dripUnits));
+  for (const t of tokens) ixs.push(ix.createAtaIdempotent(r.publicKey, to, t.mint), mintIx(t, ataOf(to, t.mint), t.dripUnits));
   return sendAndConfirm(ixs);
 }
 

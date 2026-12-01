@@ -490,6 +490,38 @@
       {
         "label": "top up maker SOL inventory (deposit)",
         "hash": "6KRDQbrreRuAFYV1ht1FZy2wHk6kBmEihZwNpNTo728F"
+      },
+      {
+        "label": "back treasury with dUSDT",
+        "hash": "5nirgTXBod4rjmQYKfGwXScQyr5j7L7dXbxF7tYaoYVc5vth8McGezEB9hk4MUYWCt8oGeq3BF5MAaREkKbZXqFk"
+      },
+      {
+        "label": "fund tp-omft.testnet",
+        "hash": "76cXAGHk52MusPxuYiBH5pKpLRawsDBJPLKzW1odMZ6h"
+      },
+      {
+        "label": "create sol-359dce8bbf715369c0b3b1bdd9ad1c4b47f4484b.tp-omft.testnet",
+        "hash": "6gAbJHRaeGs4VmxuLLn7h7Y7boX9yNNKajNyBqvvUiBw"
+      },
+      {
+        "label": "deploy sol-359dce8bbf715369c0b3b1bdd9ad1c4b47f4484b.tp-omft.testnet",
+        "hash": "aPvwGNwJ8RKaM7yrJogXCQnfZN9YcjL8j1ft8uNWUWo"
+      },
+      {
+        "label": "init sol-359dce8bbf715369c0b3b1bdd9ad1c4b47f4484b.tp-omft.testnet",
+        "hash": "Fv72r9Ra9b644CvxeAx3T71a8BWAQ9CPZuNVc8kY85GH"
+      },
+      {
+        "label": "storage verifier.tidepool-sandbox.testnet on dUSDT",
+        "hash": "Bu1G6uCDfpSiiFd7hJc3X2dJ6WkVfsGVE9cKtibTjQbj"
+      },
+      {
+        "label": "mint maker inventory dUSDT",
+        "hash": "AL1zTSTH1u8KSe3oDdEJZkWWnNxJeAY5EG5NuWoiYDkV"
+      },
+      {
+        "label": "deposit maker inventory dUSDT",
+        "hash": "Af4TgmB8okYhBTSKY1q1y8EvCtJHeBm8LnA9ChyahGyi"
       }
     ],
     "relayer": "BEijzwSQpWxbgQQ5NfBePxUzHgLoc2vrApPe8G4St55Q",
@@ -502,7 +534,19 @@
       "USDC": "200000",
       "USDT": "200000"
     },
-    "live": true
+    "live": true,
+    "external": {
+      "dUSDT": {
+        "mint": "GqmEqYsy8EyvofDpmtFxK8zhYrgWgNokAtYoduQdL7v6",
+        "faucetProgram": "V4v1mQiAdLz4qwckEb45WqHYceYizoib39cDBHSWfaB",
+        "decimals": 6,
+        "coingeckoId": "tether",
+        "name": "Velocity Devnet dUSDT",
+        "inventory": "200000",
+        "treasury": "50000",
+        "live": true
+      }
+    }
   },
   "stellar": {
     "name": "Stellar Testnet",

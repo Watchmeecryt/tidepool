@@ -73,3 +73,12 @@ test('SOL rent minimum and SPL legs', () => {
   assert.doesNotThrow(() => solLimits(req(), USDC, NEAR_USDC, 5_000_000_000n, 5_000_000_000n)); // SPL tokens are not capped
   assert.doesNotThrow(() => solLimits(req({ recipientType: 'INTENTS' }), NEAR_USDC, SOL, 1n, 1_000n)); // intents credit: no on-chain account to fund
 });
+
+test('faucetMintToUser targets the token-faucet PDAs that own Velocity devnet dUSDT', () => {
+  const i = sol.ix.faucetMintToUser('V4v1mQiAdLz4qwckEb45WqHYceYizoib39cDBHSWfaB', 'GqmEqYsy8EyvofDpmtFxK8zhYrgWgNokAtYoduQdL7v6', '36NRe6kU6S6rZe3V8utmXHWMu9ajae32kBWhTXNZVNZS', 5n);
+  const keys = i.keys.map(k => bs58.encode(k.pubkey));
+  assert.equal(keys[1], 'GqmEqYsy8EyvofDpmtFxK8zhYrgWgNokAtYoduQdL7v6');
+  assert.equal(keys[3], 'DNcMAPH3Fh65u8Yt3xzNequm8HM6BQasYsxJUSWXGMb2'); // the mint's on-chain mint authority
+  assert.deepEqual([...i.data], [75, 194, 44, 77, 10, 65, 232, 85, 5, 0, 0, 0, 0, 0, 0, 0]);
+  assert.ok(i.keys.every(k => !k.signer));
+});

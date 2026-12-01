@@ -90,7 +90,12 @@ if (SD?.relayer) {
     nearContract: `sol.${OMFT}`, assetId: `nep141:sol.${OMFT}`, name: 'Tidepool Testnet SOL on Solana Devnet (bridged, no value)' };
   const spl = BRIDGED.filter(b => SD.tokens?.[b.symbol]).map(b => { const mint = SD.tokens[b.symbol], sub = solOmftSub(mint);
     return { ...b, ...common, sub: `sol-${b.symbol.toLowerCase()}`, mint, contractAddress: mint, nearContract: `${sub}.${OMFT}`, assetId: `nep141:${sub}.${OMFT}`, name: `Tidepool Testnet ${b.symbol} on Solana Devnet (bridged, no value)` }; });
-  for (const t of [sol, ...spl]) { if (SOL_CHAIN.deployed) TOKENS.push(t); SOL_CHAIN.tokens.push(t); }
+  // SPL mints Tidepool does not own (a devnet faucet program holds the mint authority), e.g. Velocity's devnet quote asset dUSDT.
+  // Paid out from treasury inventory; any shortfall is minted through the faucet program's permissionless mint_to_user.
+  const external = Object.entries(SD.external || {}).filter(([, e]) => e.live).map(([symbol, e]) => { const sub = solOmftSub(e.mint);
+    return { ...common, symbol, decimals: e.decimals, coingeckoId: e.coingeckoId, fallback: 1, drip: e.drip || '0', inventory: e.inventory, sub: `sol-${symbol.toLowerCase()}`,
+      mint: e.mint, faucetProgram: e.faucetProgram, contractAddress: e.mint, nearContract: `${sub}.${OMFT}`, assetId: `nep141:${sub}.${OMFT}`, name: `${e.name} on Solana Devnet (bridged, no value)` }; });
+  for (const t of [sol, ...spl, ...external]) { if (SOL_CHAIN.deployed) TOKENS.push(t); SOL_CHAIN.tokens.push(t); }
 }
 // ---- Stellar testnet bridge (trusted relayer run by Tidepool; testnet only) ----
 // 1Click lists Stellar as nep245 (HOT) assets and requires depositMode MEMO (one shared deposit address + a numeric memo). Tidepool

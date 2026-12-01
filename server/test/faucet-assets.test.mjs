@@ -21,7 +21,9 @@ test('SOL drips 0.05 and XLM drips 5 (verifier tokens only); native wallet drips
   assert.equal(TOKENS.find(t => t.assetId === SOL_CHAIN.tokens.find(x => x.native).assetId).drip, '0.05');
   assert.equal(STELLAR_CHAIN.tokens.find(x => x.native).drip, '5');
   // the wallet-style drips (solDrip/stellarDrip) pick `!native` tokens, so SOL/XLM are never sent to wallets
-  assert.ok(SOL_CHAIN.tokens.filter(t => !t.native).every(t => t.symbol === 'USDC' || t.symbol === 'USDT'));
+  assert.ok(SOL_CHAIN.tokens.filter(t => !t.native && Number(t.drip) > 0).every(t => t.symbol === 'USDC' || t.symbol === 'USDT'));
+  // external SPL mints (Velocity devnet dUSDT) are payout assets only, never wallet drips
+  assert.ok(SOL_CHAIN.tokens.filter(t => t.faucetProgram).every(t => t.drip === '0'));
 });
 
 test('asset ids and NEAR symbols still work; symbols do not match bridged tokens; duplicates collapse', () => {
