@@ -191,7 +191,7 @@ const adapter = {
       inputs: inputs.map(i => ({ txid: i.txid, vout: i.vout, value: i.value, prevSpk: i.key.spk, key: i.key })), outputs });
   },
 };
-export const warm = async () => { await Promise.all([tip(), branchId()]); };
+export const warm = async () => { try { await Promise.all([tip(), branchId()]); } catch (e) { console.warn('zec warm failed (will retry):', String(e?.message).slice(0, 160)); } };
 // every utxo read goes through here first so the branch id / tip used for signing are fresh
 const _utxos = adapter.utxos;
 adapter.utxos = async (a) => { const r = await _utxos(a); await branchId(); return r; };
