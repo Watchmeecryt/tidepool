@@ -1,6 +1,7 @@
 import localFont from 'next/font/local';
 import type { Metadata, Viewport } from 'next';
 import { Provider } from '@/components/provider';
+import { HackathonBanner } from '@/components/hackathon-banner';
 import { BRAND, OG_IMAGE, SITE } from '@/lib/seo';
 import './global.css';
 
@@ -44,6 +45,7 @@ export default function Layout({ children }: LayoutProps<'/'>) {
         <link rel="alternate" type="application/json" title="OpenAPI" href="/openapi.json" />
       </head>
       <body className="flex flex-col min-h-screen">
+        <HackathonBanner />
         <Provider>{children}</Provider>
       </body>
     </html>

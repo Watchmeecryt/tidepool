@@ -114,3 +114,15 @@ html > body[data-scroll-locked] { margin-right: 0px !important; --removed-body-s
 .tp-diagram figcaption { margin-top: .75rem; font-size: .875rem; color: var(--otc-muted); text-align: center; }
 .tp-method { display:inline-block; font: 600 12px var(--font-mono), ui-monospace, monospace; padding: 2px 8px; border-radius: 6px; margin-right: 6px; }
 .tp-get { background: var(--otc-ok-wash); color: var(--otc-ok) } .tp-post { background: var(--otc-gold-wash); color: var(--otc-brand) }
+
+/* Hackathon badge strip (top of every page) */
+.tp-hack-strip { position: relative; z-index: 60; display: flex; justify-content: center; padding: 7px 12px; background: var(--otc-bg); border-bottom: 1px solid var(--otc-border); }
+.tp-hack-badge { position: relative; display: inline-flex; align-items: center; gap: 8px; max-width: 100%; height: 30px; padding: 0 14px 0 5px; border-radius: 999px; font-size: 12.5px; color: var(--otc-text-2); background: var(--otc-gold-wash); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--otc-gold) 40%, transparent); text-decoration: none; transition: transform .2s, box-shadow .2s; }
+.tp-hack-badge:hover { transform: translateY(-1px); color: var(--otc-text); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--otc-gold) 70%, transparent), 0 4px 14px -6px color-mix(in srgb, var(--otc-gold) 60%, transparent); }
+.tp-hack-badge:focus-visible { outline: 2px solid var(--otc-brand); outline-offset: 2px; }
+.tp-hack-badge .ic { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--otc-gold); color: #1d1b18; }
+.tp-hack-badge .tx { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.tp-hack-badge .tx b { font-weight: 800; color: var(--otc-text); }
+.tp-hack-badge .dot { position: absolute; top: -2px; right: 1px; width: 8px; height: 8px; border-radius: 50%; background: var(--otc-bad); box-shadow: 0 0 0 2px var(--otc-bg); }
+@media (prefers-reduced-motion: no-preference) { .tp-hack-badge .dot { animation: tp-hb-pulse 2.4s ease-out infinite; } }
+@keyframes tp-hb-pulse { 0% { box-shadow: 0 0 0 2px var(--otc-bg), 0 0 0 2px color-mix(in srgb, var(--otc-bad) 50%, transparent); } 70%, 100% { box-shadow: 0 0 0 2px var(--otc-bg), 0 0 0 8px transparent; } }

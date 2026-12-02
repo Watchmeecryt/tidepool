@@ -17,6 +17,7 @@ export const llmsHeader = `# ${BRAND.name}: ${BRAND.tagline}
 - Health: ${SITE}/v0/health
 - Swap explorer: ${SITE}/explorer (web) and the public read-only API GET ${SITE}/v0/explorer/swaps (page, limit up to 100, status, chain, search) and GET ${SITE}/v0/explorer/stats (totals incl. wallets, liveQuotes, dryQuotes). Funded swaps only, public fields only (deposit address, tokens, chains, amounts, USD at testnet prices, sender, recipient, explorer links), no auth, 120 requests/min per IP.
 - Web app (testnet swap/bridge UI built on this API, https://app.usetidepool.tech): not needed for API use; humans can use it to try swaps and the faucet in a browser.
+- Who uses it: 51 NEAR hackathon apps have built on Tidepool. Each one is listed with its own public repo and a commit-pinned link to the exact file and line where it uses Tidepool. The searchable list and a CSV download (hackathon-apps.csv) are on the web app's Apps page.
 - Contact / built by: ${BRAND.builderHandle} (${BRAND.builderUrl})
 - Trust model: community-operated testnet; Tidepool runs the only maker and derives deposit-address keys. Never send real assets. ${SITE}/docs/resources/trust-model
 - Compatibility vs mainnet 1Click: ${SITE}/docs/resources/compatibility

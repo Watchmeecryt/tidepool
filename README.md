@@ -223,7 +223,7 @@ Everything below shipped after the submission and is live; full detail in the [c
 
 ## Who is using it
 
-Tidepool is already used by other builders: a ballpark of about 10 hackathon apps have built and tested their NEAR Intents and 1Click integrations against it, and agent builders use the Agent API (`/v1`) with free keys. Live usage is public on the [explorer](https://www.usetidepool.tech/explorer). So far 37 agents have been created through the Agent API.
+Tidepool is already used by other builders: 51 NEAR hackathon apps have built and tested their NEAR Intents and 1Click integrations against it. Every app is checked against its own public repo, with a link pinned to a commit that shows the exact file and line where it uses Tidepool. The searchable list and a CSV download are on the web app's Apps page, and agent builders use the Agent API (`/v1`) with free keys. Live usage is public on the [explorer](https://www.usetidepool.tech/explorer). So far 37 agents have been created through the Agent API.
 
 ![Tidepool swap explorer (light mode), Nov 14 2026: 635 swaps, 497 wallets, 884 live quotes, 1,626 dry quotes](docs/public/readme/explorer-light.png)
 
