@@ -109,6 +109,14 @@ export async function prepare(to, amount, from = relayer(), { tag } = {}) {
   return { hash: signed.hash, blob: signed.tx_blob, lastLedger, seq: acc.Sequence };
 }
 async function validatedSeq() { return (await rpc('server_info')).info.validated_ledger.seq; }
+// validated tip plus the oldest ledger the node can still serve (public nodes prune: ~1.5 h of history on XRPL testnet)
+async function ledgerWindow() {
+  const info = (await rpc('server_info')).info;
+  const seq = info.validated_ledger.seq;
+  const last = String(info.complete_ledgers || '').split(',').pop().trim(); // newest contiguous range, e.g. "172409-174063"
+  const from = /^(\d+)-(\d+)$/.exec(last);
+  return { seq, earliest: from ? Number(from[1]) : seq };
+}
 async function txStatus(rec) {
   const seq = await validatedSeq(); // read BEFORE the lookup: a tx still absent after the window closed can never land
   const t = await rpc('tx', { transaction: rec.hash }, { allow: ['txnNotFound'] });
@@ -184,31 +192,48 @@ export async function startCursor() {
   if (db.xrp.cursor || !XRP_CHAIN.treasury) return;
   db.xrp.cursor = await validatedSeq(); save();
 }
-/** onDeposit(tag, {id,hash,from,amount,asset}) is called synchronously per incoming payment; the cursor then advances. */
+let lastScanLog = 0;
+const scanWarn = (key, msg) => { const k = '_w' + key; if ((scanWarn[k] || 0) < Date.now() - 60_000) { scanWarn[k] = Date.now(); console.error('xrp scan:', msg); } };
+/** onDeposit(tag, {id,hash,from,amount,asset}) is called synchronously per incoming payment; the cursor then advances.
+ *  Never skips silently: a cursor ahead of the chain (testnet reset) is rewound, ledgers the node already pruned are
+ *  reported as a gap (db.xrp.gap), and every failure is logged. Deposits are deduplicated by hash by the caller. */
 export function ingest(onDeposit) {
   if (ingesting) return ingesting;
   if (Date.now() - ingestAt < 2500) return Promise.resolve();
   ingesting = (async () => {
     await startCursor();
     const to = XRP_CHAIN.treasury;
-    const upto = await validatedSeq();
-    if (upto < db.xrp.cursor) return;
-    let marker;
+    const { seq: upto, earliest } = await ledgerWindow();
+    if (upto < db.xrp.cursor) { // the XRPL testnet was reset (or an RPC node on another network answered): the saved position is from the old chain
+      console.error(`xrp scan: cursor ${db.xrp.cursor} is ahead of the validated ledger ${upto} (chain reset?); rewinding to ${earliest}`);
+      db.xrp.resets = [...(db.xrp.resets || []).slice(-9), { at: new Date().toISOString(), cursor: db.xrp.cursor, validated: upto }];
+      db.xrp.cursor = earliest; save();
+    }
+    if (db.xrp.cursor < earliest) { // the node no longer has ledgers we never scanned: payments in the gap cannot be seen by the scan
+      console.error(`xrp scan: ledgers ${db.xrp.cursor}-${earliest - 1} were pruned by the RPC node before they were scanned; deposits there need a manual credit`);
+      db.xrp.gap = { from: db.xrp.cursor, to: earliest - 1, at: new Date().toISOString() };
+      db.xrp.cursor = earliest; save();
+    }
+    let marker, found = 0;
     for (let page = 0; page < 10; page++) {
       const r = await rpc('account_tx', { account: to, ledger_index_min: db.xrp.cursor, ledger_index_max: upto, forward: true, limit: 200, ...(marker ? { marker } : {}) });
       for (const it of r.transactions || []) {
         const tx = it.tx, meta = it.meta;
-        if (!it.validated || tx?.TransactionType !== 'Payment' || tx.Destination !== to || tx.Account === to || meta?.TransactionResult !== 'tesSUCCESS' || tx.DestinationTag === undefined) continue;
+        if (!it.validated || tx?.TransactionType !== 'Payment' || tx.Destination !== to || tx.Account === to || meta?.TransactionResult !== 'tesSUCCESS') continue;
+        if (tx.DestinationTag === undefined) { scanWarn('notag' + tx.hash, `payment ${tx.hash} to the treasury has no destination tag and cannot be matched`); continue; }
         let amt = meta.delivered_amount ?? meta.DeliveredAmount;
         if (typeof amt !== 'string') amt = typeof tx.Amount === 'string' && !(Number(tx.Flags || 0) & TF_PARTIAL) ? tx.Amount : null;
-        if (amt === null) continue; // issued currencies are not supported
+        if (amt === null) { scanWarn('issued' + tx.hash, `payment ${tx.hash} is not native XRP and was skipped`); continue; } // issued currencies are not supported
+        found++;
         onDeposit(String(tx.DestinationTag), { id: tx.hash, hash: tx.hash, from: tx.Account, amount: amt, asset: 'XRP' });
       }
       marker = r.marker;
       if (!marker) break;
     }
-    if (!marker) { db.xrp.cursor = upto; save(); } // a partially read window is simply re-read next time (deposits are deduplicated by hash)
-  })().finally(() => { ingesting = null; ingestAt = Date.now(); });
+    if (!marker) { db.xrp.cursor = upto; db.xrp.scannedAt = new Date().toISOString(); save(); } // a partially read window is simply re-read next time (deposits are deduplicated by hash)
+    else scanWarn('window', `account_tx still had pages after 10 requests (cursor kept at ${db.xrp.cursor}, tip ${upto}); the next tick continues`);
+    if (Date.now() - lastScanLog > 600_000) { lastScanLog = Date.now(); console.log(`xrp scan ok: cursor=${db.xrp.cursor} tip=${upto} earliest=${earliest} payments_seen=${found}`); }
+  })().catch(e => { scanWarn('fail', `ingest failed: ${e.message}`); throw e; }).finally(() => { ingesting = null; ingestAt = Date.now(); });
   return ingesting;
 }
 

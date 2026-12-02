@@ -998,6 +998,41 @@ async function bridgeInXrp(addr, s, inT) {
   await creditBridgeIn(addr, s, inT);
 }
 
+// ---------- verifier storage headroom ----------
+// Every new deposit account stores a few balance entries in the verifier contract, and NEAR refuses a credit that would leave the
+// account below its storage cost (LackBalanceForState). Keep >= VERIFIER_MIN_FREE NEAR of headroom, topped up from ROOT.
+const VERIFIER_MIN_FREE = parseNear(Number(process.env.VERIFIER_MIN_FREE_NEAR || 2));
+const VERIFIER_TOPUP = parseNear(Number(process.env.VERIFIER_TOPUP_NEAR || 20));
+const ROOT_KEEP = parseNear(10);
+const BYTE_COST = 10n ** 19n; // yoctoNEAR per stored byte
+let verifierBusy = null, verifierLastTop = 0, rootLowLogged = 0;
+export async function verifierHeadroom() {
+  const a = await viewAccount(VERIFIER);
+  return a ? BigInt(a.amount) + BigInt(a.locked || 0) - BigInt(a.storage_usage) * BYTE_COST : null;
+}
+export function ensureVerifierFunds({ force = false } = {}) {
+  if (!MASTER) return Promise.resolve(false);
+  if (verifierBusy) return verifierBusy;
+  verifierBusy = (async () => {
+    const free = await verifierHeadroom();
+    if (free === null) return false;
+    if (!force && free >= VERIFIER_MIN_FREE) return false;
+    if (Date.now() - verifierLastTop < 30_000) return false; // at most one top-up every 30 s
+    const root = await viewAccount(ROOT);
+    const spendable = root ? BigInt(root.amount) - BigInt(root.storage_usage) * BYTE_COST - ROOT_KEEP : 0n;
+    const amount = spendable < VERIFIER_TOPUP ? spendable : VERIFIER_TOPUP;
+    if (amount < parseNear(1)) {
+      if (Date.now() - rootLowLogged > 600_000) { rootLowLogged = Date.now(); console.error(`verifier funds: headroom ${fromUnits(free, 24)} NEAR is low and ${ROOT} has only ${fromUnits(spendable < 0n ? 0n : spendable, 24)} NEAR to spare; fund ${ROOT} from the NEAR faucet`); }
+      return false;
+    }
+    verifierLastTop = Date.now();
+    const h = await withSigner(ROOT, () => sendNear(ROOT, VERIFIER, amount));
+    console.log(`verifier funds: headroom was ${fromUnits(free, 24)} NEAR (min ${fromUnits(VERIFIER_MIN_FREE, 24)}); sent ${fromUnits(amount, 24)} NEAR from ${ROOT} to ${VERIFIER}: ${txUrl(h)}`);
+    return true;
+  })().catch(e => { console.error('verifier funds: top-up failed:', String(e.message).slice(0, 200)); return false; }).finally(() => { verifierBusy = null; });
+  return verifierBusy;
+}
+
 // Shared by the EVM, Solana, Stellar and XRP paths: swept -> minted -> credited (mint the omft to the bridge account, ft_transfer_call into the verifier).
 async function creditBridgeIn(addr, s, inT) {
   const c = inT.chain;
@@ -1011,7 +1046,10 @@ async function creditBridgeIn(addr, s, inT) {
     }
     if (b.stage === 'minted') {
       const r = await withSigner(ROOT, () => call(ROOT, inT.nearContract, 'ft_transfer_call', { receiver_id: VERIFIER, amount: b.amount, msg: acctOf(addr, s) }, { deposit: 1n, gas: 100n * TGAS }));
-      if (!r.ok) throw new Error('bridge credit failed: ' + r.failures.join('; '));
+      if (!r.ok) {
+        if (r.failures.some(f => /LackBalanceForState|enough balance to cover storage/.test(f))) ensureVerifierFunds({ force: true });
+        throw new Error('bridge credit failed: ' + r.failures.join('; '));
+      }
       s.txs.push({ label: 'credit deposit into verifier (ft_transfer_call)', hash: r.txHash });
       b.stage = 'credited'; save();
     }
@@ -1325,7 +1363,30 @@ export async function repairLandedSwap(addr, s, txHash) {
   await settleLanded(s, inT, outT, out, excess > 0n ? excess : 0n, { amountIn: tradeIn.toString(), amountOut: out.toString(), refunded: excess > 0n ? excess.toString() : undefined, slippage: Math.round((1 - Number(out) / quoted) * 10000) / 10000, prices: { in: p.prices[inT.assetId], out: p.prices[outT.assetId] } });
   return true;
 }
+// Six XRP deposits (5.168392 XRP each, from r441eZa9ri9fYxksNDhKBeXFomSRQyz9nc to the treasury) that the deposit scan never attached
+// (its saved ledger position was from before an XRPL testnet reset). Each was verified as tesSUCCESS with the right destination tag
+// and amount on a second source before being listed here. Idempotent: skipped once the swap has a credit.
+const XRP_RECOVERIES = [
+  { tag: "1932664824", hash: "A4F7F61CC7E2120613012A806DDA8067AE2C66DD283307D7F969B3D4FD21286B" },
+  { tag: "804928679", hash: "6090A9D63C7D6AB74BB5DA3D4CEEEE447E5BD2A7FAAF511337DD35E8A3387133" },
+  { tag: "869532508", hash: "AA284FD9572B36F3EFD9D99D0B5D7080CA9FB2123DBAF9A6FF54AF8890A0794F" },
+  { tag: "1417838352", hash: "5C1A11480D0BCFABBF0384454E055BD59252DEE0D27C183A42ADAC66DAE7A894" },
+  { tag: "2391947775", hash: "82848B6AB7BAE50E2E5E6BEECFA45C7181AED1586679F4019A0FEDE79A2F09EA" },
+  { tag: "466559004", hash: "24418DABC3E6F187B74948563F6B3A892BC5014F7069698F294593FC67F4FC87" },
+].map(r => ({ ...r, amount: '5168392', from: 'r441eZa9ri9fYxksNDhKBeXFomSRQyz9nc' }));
+function recoverXrpDeposits() {
+  for (const r of XRP_RECOVERIES) {
+    const s = db.swaps[keyOf(XRP_CHAIN.treasury, r.tag)];
+    if (!s || !ACTIVE.includes(s.status) || s.bridgeIn?.length || s.xrpDeposits?.some(d => d.id === r.hash)) continue;
+    xrpAttach(r.tag, { id: r.hash, hash: r.hash, from: r.from, amount: r.amount, asset: 'XRP' });
+    s.quoteResponse.quote.deadline = new Date(Date.now() + 15 * 60_000).toISOString(); // the deadline passed only because the scan missed the deposit
+    s.note = 'Deposit credited by hand after the deposit scan missed it; deadline extended';
+    save();
+    console.log('recovered XRP deposit', r.tag, r.hash);
+  }
+}
 async function runRepairs() {
+  try { recoverXrpDeposits(); } catch (e) { console.error('xrp recovery:', e.message); }
   for (const { correlationId, txHash } of REPAIRS) {
     const e = Object.entries(db.swaps).find(([, s]) => s.quoteResponse.correlationId === correlationId);
     if (!e) continue;
@@ -1365,8 +1426,9 @@ export const internals = { evmReceipt: (chain, h) => evm.provider(chain).getTran
 const ACTIVE = ['PENDING_DEPOSIT', 'KNOWN_DEPOSIT_TX', 'INCOMPLETE_DEPOSIT', 'PROCESSING'];
 export function startWorker() {
   const busy = new Set();
-  const warmUtxo = () => { if (BTC_CHAIN.deployed) btc.warm(); if (ZEC_CHAIN.deployed) zec.warm(); };
+  const warmUtxo = () => { for (const [n, m] of [['btc', btc], ['zec', zec]]) if (({ btc: BTC_CHAIN, zec: ZEC_CHAIN })[n].deployed) Promise.resolve().then(() => m.warm()).catch(e => console.warn(`${n} warm failed (will retry):`, String(e?.message).slice(0, 160))); };
   warmUtxo(); setInterval(warmUtxo, 60_000);
+  setTimeout(() => ensureVerifierFunds(), 15_000); setInterval(() => ensureVerifierFunds(), 60_000);
   const slow = new Map(); // expired unpaid quotes: checked once a minute (still refunds a late deposit) instead of every 4 s
   restoreExpiredUnpaidFailed();
   (MASTER ? runRepairs() : Promise.resolve()).finally(() => setInterval(() => {
