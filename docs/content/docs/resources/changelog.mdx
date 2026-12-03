@@ -3,6 +3,36 @@ title: Changelog
 description: What changed in Tidepool and when.
 icon: ClockCounterClockwise
 ---
+## 2026-12-03 · USD prices now come from Alchemy
+
+- **Prices:** quotes now use USD prices from Alchemy's Prices API, refreshed about every 45 seconds. If Alchemy cannot price a token, Tidepool uses CoinGecko for that token. `/v0/health` reports the live source as `alchemy` or `coingecko`, or a `-stale` / `fallback` label when it is serving older or static prices.
+- **Docs:** quotes, health, compatibility, trust model, README and the status page now say Alchemy.
+
+## 2026-12-03 · Apps list: all 71 apps, 20 per page
+
+- **Apps viewer:** the list now has all 71 NEAR hackathon apps. Each one is tagged **Built with** (51 apps that call Tidepool directly) or **Research** (20 that mention it in research notes or a catalog). Built with rows come first and Research rows last. The table shows 20 apps per page. The hosted CSV uses the same order.
+- The docs and explorer badge, README and llms files match this list.
+
+## 2026-12-03 · XRP wallet reconnect and balances
+
+- **Reconnect:** after a page reload, a connected XRP wallet (Crossmark or GemWallet) is restored, so the refund address and spendable XRP balance fill in again, like the other wallets.
+- **Balances:** the app now reads XRP Ledger data through Tidepool's own server, so balances load in the browser. The amount shown is what you can spend after the ledger's 1 XRP reserve. If that is too low, the app stops the payment and shows a plain "Not enough XRP in this wallet (XRP keeps 1 XRP reserved)" message.
+
+## 2026-12-02 · Hackathon apps badge and Apps viewer
+
+- **Badge:** the docs and the explorer now show a "NEAR hackathon apps built on Tidepool" badge. The first visit plays a short confetti animation.
+- **Apps viewer and CSV:** the badge opens a searchable list of the apps, with a CSV download. Each row links to the app's own public repo, pinned to the exact file and line that mentions Tidepool. The same CSV is hosted on the docs site.
+
+## 2026-12-02 · Verifier storage, XRP deposit matching and Zcash stability
+
+- **Verifier storage:** Tidepool now tops up the verifier account automatically when its free NEAR falls below 2. It sends 20 NEAR from the root account, which keeps at least 10 NEAR. This check runs every 60 seconds, and also after a swap fails because the verifier was short of storage.
+- **XRP deposits:** if the XRP Ledger testnet is reset, the deposit scan now rewinds to the current chain so later deposits are still matched. Deposits missed during the last reset were credited.
+- **Zcash:** a flaky Zcash testnet node no longer crashes the server.
+
+## 2026-12-01 · Velocity dUSDT payouts on Solana devnet
+
+- **New payout asset:** swaps can now pay out Velocity's devnet quote asset dUSDT on Solana devnet (`nep141:sol-359dce8bbf715369c0b3b1bdd9ad1c4b47f4484b.tp-omft.testnet`, 6 decimals). Tidepool pays from its treasury, and can mint more through Velocity's devnet faucet program when needed.
+
 ## 2026-11-30 · Confidential swaps via an OutLayer TEE enclave
 
 - **`confidentiality: "basic" | "advanced"`** on `POST /v0/quote` now runs a confidential swap: the deposit -> payout route is sealed inside Tidepool's OutLayer TEE enclave (Intel TDX, project `tidepool-sandbox.testnet/tidepool-confidential` on `outlayer.testnet`, called on chain with `request_execution`, testnet NEAR only). The deposit is shielded into the shared treasury, the enclave authorizes the payout, and the treasury pays the recipient in a separate transaction. No public swap hash links the two. `basic` and `advanced` run the same flow for now.
