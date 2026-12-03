@@ -99,7 +99,7 @@ async function health() {
   const t0 = Date.now();
   try { const b = await rpc('block', { finality: 'final' }); out.checks.rpc = { ok: true, height: b.header.height, ms: Date.now() - t0 }; } catch (e) { out.checks.rpc = { ok: false, error: e.message }; }
   try { const a = await viewAccount(VERIFIER); const code = Buffer.from(a.code_hash ? (await import('bs58')).default.decode(a.code_hash) : []).toString('hex'); out.checks.verifier = { ok: code === VERIFIER_WASM_SHA256, codeHashHex: code }; verifierStorage(out, a); } catch (e) { out.checks.verifier = { ok: false, error: e.message }; }
-  const p = await prices(); out.checks.prices = { ok: p.source === 'coingecko', source: p.source, updatedAt: new Date(p.at).toISOString(), error: p.error };
+  const p = await prices(); out.checks.prices = { ok: p.source === 'alchemy' || p.source === 'coingecko', source: p.source, updatedAt: new Date(p.at).toISOString(), error: p.error };
   try { out.checks.makerInventory = { ok: true, balances: Object.fromEntries(await Promise.all(TOKENS.map(async t => [t.symbol, fromUnits(await makerBalance(t.assetId), t.decimals)]))) }; } catch (e) { out.checks.makerInventory = { ok: false, error: e.message }; }
   out.bridges = { note: 'Testnet bridges (EVM chains, Solana devnet, Stellar testnet, Sui testnet, Bitcoin testnet4, Zcash testnet, XRP Ledger testnet and Hyperliquid testnet): trusted relayer run by Tidepool, testnet only.', chains: await evmHealth() };
   if (SOL_CHAIN.deployed) out.bridges.chains.sol = await solHealth();
@@ -112,7 +112,7 @@ async function health() {
   const all = Object.values(db.swaps);
   out.swaps = swapStats();
   out.recent = all.filter(x => ['SUCCESS', 'REFUNDED'].includes(x.status)).slice(-5).reverse().map(x => ({ status: x.status, pair: `${x.quoteResponse.quoteRequest.originAsset.split(':')[1].split('.')[0]} → ${x.quoteResponse.quoteRequest.destinationAsset.split(':')[1].split('.')[0]}`, updatedAt: x.updatedAt, tx: x.txs.at(-1) && txExplorerUrl(x, x.txs.at(-1).hash) }));
-  out.ok = Object.values(out.checks).every(c => c.ok || c.source === 'fallback' || c.source === 'coingecko-stale');
+  out.ok = Object.values(out.checks).every(c => c.ok || c.source === 'fallback' || c.source === 'coingecko-stale' || c.source === 'alchemy-stale');
   return out;
 }
 let healthCache = { at: 0 };

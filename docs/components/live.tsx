@@ -123,7 +123,7 @@ export function StatusWidget() {
   const cards: [string, boolean, string][] = [
     ['NEAR testnet RPC', c.rpc?.ok, c.rpc?.ok ? `block ${c.rpc.height} · ${c.rpc.ms} ms` : 'unreachable'],
     ['Verifier code', c.verifier?.ok, c.verifier?.ok ? 'matches defuse v0.4.5' : 'hash mismatch'],
-    ['Price feed', c.prices?.source === 'coingecko', c.prices?.source || '?'],
+    ['Price feed', c.prices?.ok, c.prices?.source || '?'],
     ['Maker inventory', c.makerInventory?.ok, c.makerInventory?.ok ? 'online' : 'error'],
   ];
   return (

@@ -26,7 +26,7 @@ Checked against the official 1Click OpenAPI (`https://1click.chaindefuser.com/do
 | Area | Mainnet 1Click | Tidepool |
 | --- | --- | --- |
 | Network | NEAR mainnet + many chains | NEAR testnet; Base, Arbitrum and Ethereum Sepolia, BSC Testnet (Ondo via `ondoTokens=1`), Aurora Testnet, Solana devnet, Stellar testnet, Sui testnet, Bitcoin testnet4, XRP Ledger testnet, Hyperliquid testnet (HyperCore, send and receive) |
-| Solvers | Competing solvers via the solver relay | One Tidepool maker quotes and fills every swap (CoinGecko prices + fixed fee) |
+| Solvers | Competing solvers via the solver relay | One Tidepool maker quotes and fills every swap (Alchemy prices + fixed fee) |
 | Verifier | `intents.near` | Official `defuse` v0.4.5 contract (built unmodified from the upstream tag) at `verifier.tidepool-sandbox.testnet` |
 | Cross-chain | Production bridges | Tidepool-run trusted relayer bridges to Base / Arbitrum / Ethereum Sepolia, BSC Testnet, Aurora Testnet, Solana devnet, Stellar testnet, Sui testnet, Bitcoin testnet4, XRP Ledger testnet, Hyperliquid testnet (HyperCore, send and receive) |
 | `blockchain` values | 38 chains, listed in the spec enum | `near`, `eth`, `base`, `arb`, `bsc`, `aurora`, `sol`, `stellar`, `sui`, `btc`, `xrp` |
